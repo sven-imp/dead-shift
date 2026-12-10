@@ -121,6 +121,14 @@ class Mesh:
         bm = bmesh.new(); bm.from_mesh(me)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(me); bm.free()
+        # box-projected UVs, so PBR detail maps stick to the surface while it animates
+        uv = me.uv_layers.new(name="UVMap")
+        for p in me.polygons:
+            axis = max(range(3), key=lambda i: abs(p.normal[i]))
+            a, b = [i for i in range(3) if i != axis]
+            for li in p.loop_indices:
+                co = me.vertices[me.loops[li].vertex_index].co
+                uv.data[li].uv = (co[a] * 3.0, co[b] * 3.0)
         ob = bpy.data.objects.new(name, me)
         bpy.context.collection.objects.link(ob)
         return ob

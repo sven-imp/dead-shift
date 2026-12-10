@@ -3,6 +3,8 @@ extends CanvasLayer
 
 var game
 var _root: Control
+var _post: ShaderMaterial
+static var high_quality := true
 var _points: Label
 var _round: Label
 var _ammo: Label
@@ -46,6 +48,15 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+
+	# screen post-process sits underneath every HUD element
+	var post := ColorRect.new()
+	post.set_anchors_preset(Control.PRESET_FULL_RECT)
+	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_post = ShaderMaterial.new()
+	_post.shader = load("res://shaders/post.gdshader")
+	post.material = _post
+	_root.add_child(post)
 
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0.5, 0, 0, 0))
@@ -131,6 +142,14 @@ func _build_menu() -> void:
 		s.value_changed.connect(e[4])
 		row.add_child(s)
 		v.add_child(row)
+	var quality := CheckButton.new()
+	quality.text = "High quality graphics"
+	quality.button_pressed = high_quality
+	quality.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	quality.toggled.connect(func(on: bool):
+		high_quality = on
+		game.level.apply_quality(on))
+	v.add_child(quality)
 	var quit := Button.new()
 	quit.text = "Quit"
 	quit.custom_minimum_size = Vector2(300, 36)
@@ -173,6 +192,7 @@ func _process(delta: float) -> void:
 	_marker.visible = _marker_t > 0
 	_hurt_t = maxf(0, _hurt_t - delta)
 	_vignette.modulate.a = clampf((1.0 - p.health / p.max_health) * 1.2 + _hurt_t, 0, 1)
+	_post.set_shader_parameter("hurt", clampf(1.0 - p.health / p.max_health, 0.0, 1.0))
 	_points.text = "%d" % p.points
 	_round.text = _tally(game.round_num)
 	_weapon.text = p.weapon_name()

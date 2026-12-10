@@ -60,6 +60,7 @@ func _ready() -> void:
 	flashlight.spot_angle = 30
 	flashlight.light_energy = 1.8
 	flashlight.light_color = Color(0.95, 0.95, 0.88)
+	flashlight.shadow_enabled = true
 	flashlight.visible = false
 	camera.add_child(flashlight)
 	_holder = Node3D.new()
@@ -107,7 +108,7 @@ func _equip(model_name: String) -> void:
 	if _view:
 		_view.visible = false
 	if not _views.has(model_name):
-		var v: Node3D = load("res://models/%s.glb" % model_name).instantiate()
+		var v: Node3D = PBR.spawn(model_name)
 		_holder.add_child(v)
 		for mi in v.find_children("*", "MeshInstance3D", true, false):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

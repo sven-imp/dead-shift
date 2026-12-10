@@ -40,6 +40,7 @@ func _ready() -> void:
 	hud = HUD.new()
 	hud.game = self
 	add_child(hud)
+	level.apply_quality(HUD.high_quality)
 	var amb := AudioStreamPlayer.new()
 	amb.stream = Sfx.stream("ambience")
 	amb.volume_db = -9

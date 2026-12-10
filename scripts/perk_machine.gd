@@ -15,7 +15,7 @@ func build() -> void:
 		for s in mi.mesh.get_surface_count():
 			var src: StandardMaterial3D = mi.mesh.surface_get_material(s)
 			if src.resource_name == "white":
-				var tinted: StandardMaterial3D = src.duplicate()
+				var tinted: StandardMaterial3D = PBR.material(src).duplicate()
 				tinted.albedo_color = d.color.darkened(0.45)
 				mi.set_surface_override_material(s, tinted)
 	solid(Vector3(1.05, 2.1, 0.72))

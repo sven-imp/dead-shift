@@ -54,7 +54,7 @@ func _ready() -> void:
 	cs.shape = cap
 	cs.position.y = cap.height / 2
 	add_child(cs)
-	_model = load("res://models/%s.glb" % kind).instantiate()
+	_model = PBR.spawn(kind)
 	add_child(_model)
 	var s := randf_range(0.94, 1.06)
 	if kind == "brute":
@@ -286,7 +286,12 @@ func _die(source: String, headshot: bool, direction: Vector3) -> void:
 		rotation.y = atan2(-direction.x, -direction.z)
 	_anim.play("death", 0.1, 1.15)
 	game.zombie_died(self, source, headshot)
+	# burn away into embers (shaders/dissolve.gdshader)
 	var tw := create_tween()
-	tw.tween_interval(3.0)
-	tw.tween_property(_model, "position:y", -0.8, 1.2)
+	tw.tween_interval(2.4)
+	var burning := []
+	tw.tween_callback(func(): burning.append_array(PBR.make_dissolvable(_model)))
+	tw.tween_method(func(v: float):
+		for m in burning:
+			m.set_shader_parameter("amount", v), 0.0, 1.0, 1.6)
 	tw.tween_callback(queue_free)

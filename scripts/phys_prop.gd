@@ -46,7 +46,7 @@ func setup(p_game, p_kind: String, pos: Vector3) -> void:
 			cs.shape = s
 			mass = 12
 	add_child(cs)
-	add_child(load("res://models/%s.glb" % kind).instantiate())
+	add_child(PBR.spawn(kind))
 
 func grab() -> void:
 	held = true

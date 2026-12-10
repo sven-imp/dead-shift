@@ -9,6 +9,12 @@ Half-Life 2 and Call of Duty Zombies.
 2. Unzip, open Godot, choose **Import**, pick `project.godot`.
 3. Press **F5**. (The first open takes a few seconds to import assets.)
 
+## Graphics
+PBR materials (normal and roughness maps) and custom shaders: rain puddles,
+pulsing parasite growths, plasma, burn-away deaths, a cloudy sky and a screen
+post-process. Uses the Forward+ renderer, with an automatic OpenGL fallback.
+If it runs slowly, turn off **High quality graphics** in the pause menu.
+
 ## Controls
 | Key | Action |
 |---|---|
@@ -35,7 +41,8 @@ Half-Life 2 and Call of Duty Zombies.
 | Path | Contents |
 |---|---|
 | `scripts/defs.gd` | weapon, perk and zombie tuning |
-| `scripts/level.gd` | map layout |
+| `scripts/level.gd` | map layout and lighting |
+| `scripts/pbr.gd`, `shaders/` | materials and shaders |
 | `blender/*.blend` | editable models, rigs and animations |
 | `models/*.glb` | what the game loads |
 | `tools/make_models.py` | rebuilds all models and animations in Blender |
