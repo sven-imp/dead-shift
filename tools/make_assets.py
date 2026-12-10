@@ -116,4 +116,50 @@ def sounds():
     drone = (sine(55, 8.0) + sine(55.5, 8.0) + sine(82.5, 8.0) * .5) * .03
     wav("ambience", wind + drone, .35)
 
-textures(); sounds(); print("textures and sounds written")
+def lum(name):
+    return np.asarray(Image.open(os.path.join(ROOT, "textures", name + ".png")).convert("L"), dtype=float) / 255.0
+
+def normal_from(name, h, strength):
+    h = (h + np.roll(h, 1, 0) + np.roll(h, 1, 1) + np.roll(h, -1, 0) + np.roll(h, -1, 1)) / 5
+    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * strength
+    dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * strength
+    n = np.dstack([-dx, dy, np.ones_like(h)])   # OpenGL convention, as Godot expects
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    save(name + "_n", n * .5 + .5)
+
+def rough(name, r):
+    save(name + "_r", np.dstack([r, r, r]))
+
+def pbr_maps():
+    """Normal and roughness maps for the world textures and the model surfaces."""
+    yy, xx = np.mgrid[0:N, 0:N]
+    mortar = ((yy % 32) < 3) | (((xx + ((yy // 32) % 2) * 32) % 64) < 3)
+    h = lum("brick"); h = np.where(mortar, 0.0, .55 + h * .5)
+    normal_from("brick", h, 3.0); rough("brick", np.clip(.82 + (fbm() - .5) * .4 + mortar * .12, 0, 1))
+    gap = ((yy % 32) < 2) | (((xx + ((yy // 32) % 2) * 16) % 32) < 2)
+    normal_from("paving", np.where(gap, 0.0, .6 + lum("paving") * .8), 2.6)
+    rough("paving", np.clip(.62 + (fbm() - .5) * .8 + gap * .2, 0, 1))
+    normal_from("concrete", lum("concrete"), 2.2); rough("concrete", np.clip(.85 + (fbm() - .5) * .4, 0, 1))
+    normal_from("wood", np.where((xx % 32) < 2, 0.0, .5 + lum("wood")), 2.0); rough("wood", np.clip(.65 + (fbm() - .5) * .5, 0, 1))
+    normal_from("metal", np.where((xx % 32) < 3, 0.0, .5 + lum("metal")), 2.0); rough("metal", np.clip(.35 + lum("metal") + (fbm() - .5) * .3, 0, 1))
+    # surfaces for the Blender models (albedo comes from the material colour)
+    weave = (np.sin(xx * np.pi / 2) * np.sin(yy * np.pi / 2)) * .12
+    normal_from("cloth", weave + fbm() * 1.2, 1.6); rough("cloth", np.clip(.9 + (fbm() - .5) * .25, 0, 1))
+    pores = noise(128) * .5 + noise(32) * .8 + noise(8)
+    normal_from("skin", pores, 1.8); rough("skin", np.clip(.55 + (fbm() - .5) * .9, 0, 1))
+    scratch = np.zeros((N, N))
+    for _ in range(220):
+        x, y, a, L = rng.integers(N), rng.integers(N), rng.uniform(0, np.pi), rng.integers(6, 40)
+        i = np.arange(L)
+        scratch[(y + (np.sin(a) * i).astype(int)) % N, (x + (np.cos(a) * i).astype(int)) % N] = 1
+    normal_from("scratched", fbm() * .5 - scratch * .25, 2.0)
+    rough("scratched", np.clip(.55 + (fbm() - .5) * .9 - scratch * .35, 0, 1))
+    save("grime", np.dstack([np.clip(.55 + fbm() * .85, 0, 1)] * 3))
+    save("noise", np.dstack([noise(4) * .6 + noise(16) * .4, noise(32), noise(8) * .5 + noise(64) * .5]))
+
+def shotgun_sounds():
+    wav("shell_insert", seq(lp(white(.05), 3) * env(.05, .001, 4), sil(.04), click(1100, .06)), .6)
+    wav("splash", lp(white(.3), 5) * env(.3, .02, 3) + lp(white(.3), 18) * env(.3, .005, 2), .5)
+    wav("pump", seq(click(650, .07) + lp(white(.07), 4) * env(.07), sil(.09), click(900, .09) + lp(white(.09), 3) * env(.09)), .75)
+
+textures(); sounds(); pbr_maps(); shotgun_sounds(); print("textures and sounds written")

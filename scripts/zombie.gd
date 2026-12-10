@@ -12,6 +12,7 @@ var dead := false
 var state := "approach"   # approach, tear, climb, chase
 var barrier: Barrier
 var _anim: AnimationPlayer
+var _ragdoll: Ragdoll
 var _model: Node3D
 var _areas: Array = []
 var _goal := Vector3.ZERO
@@ -54,12 +55,8 @@ func _ready() -> void:
 	cs.shape = cap
 	cs.position.y = cap.height / 2
 	add_child(cs)
-	_model = load("res://models/%s.glb" % kind).instantiate()
+	_model = PBR.spawn(kind)
 	add_child(_model)
-	var s := randf_range(0.94, 1.06)
-	if kind == "brute":
-		s = 1.2
-	_model.scale = Vector3.ONE * s
 	_anim = _model.find_children("*", "AnimationPlayer", true, false)[0]
 	for a in ["idle", "walk", "run"]:
 		if _anim.has_animation(a):
@@ -76,7 +73,7 @@ func _set_collision(on: bool) -> void:
 	collision_mask = (Defs.L_WORLD | Defs.L_PLAYER | Defs.L_ZOMBIE | Defs.L_PROP) if on else 0
 
 func center_height() -> float:
-	return {"infected": 1.1, "brute": 1.35, "mite": 0.25}[kind]
+	return {"infected": 1.1, "brute": 1.35, "mite": 0.25}[kind]  # aim height
 
 func _area(shape: Shape3D, pos: Vector3, parent: Node, head: bool) -> void:
 	var a := Area3D.new()
@@ -251,6 +248,16 @@ func _chase(delta: float) -> void:
 	elif _swing < 0.0 and not _anim.is_playing():
 		_play_move()
 
+## How hard the corpse is thrown, in metres per second.
+func _push(source: String, headshot: bool, direction: Vector3) -> Vector3:
+	var flat := Vector3(direction.x, 0, direction.z).normalized()
+	var v: Vector3 = {"bullet": flat * 1.8, "arc": flat * 3.0 + Vector3(0, 1.5, 0), "melee": flat * 3.5 + Vector3(0, 1.0, 0),
+		"tether": flat * 7.0 + Vector3(0, 2.0, 0), "blast": flat * 6.5 + Vector3(0, 5.0, 0),
+		"nuke": Vector3(randf_range(-1, 1), 2.0, randf_range(-1, 1))}.get(source, flat)
+	if headshot:
+		v += flat * 1.0
+	return v * (0.5 if kind == "brute" else 1.0)
+
 ## source: "bullet", "melee", "tether", "blast", "arc", "nuke"
 func damage(amount: float, source: String, headshot: bool, direction: Vector3) -> void:
 	if dead:
@@ -282,11 +289,19 @@ func _die(source: String, headshot: bool, direction: Vector3) -> void:
 			points = 500
 		game.award(points)
 	Sfx.play_at("mite" if kind == "mite" else "zdie", global_position + Vector3(0, 1, 0), 0.0, 0.7 if kind == "brute" else randf_range(0.9, 1.15))
-	if direction.length() > 0.1 and kind != "mite":
-		rotation.y = atan2(-direction.x, -direction.z)
-	_anim.play("death", 0.1, 1.15)
+	if kind == "mite":
+		_anim.play("death", 0.1, 1.15)
+	else:
+		_anim.pause()
+		_ragdoll = Ragdoll.new()
+		_ragdoll.start(self, _model, _push(source, headshot, direction), "head" if headshot else "chest")
 	game.zombie_died(self, source, headshot)
+	# burn away into embers (shaders/dissolve.gdshader)
 	var tw := create_tween()
-	tw.tween_interval(3.0)
-	tw.tween_property(_model, "position:y", -0.8, 1.2)
+	tw.tween_interval(2.4 if kind == "mite" else 6.0)
+	var burning := []
+	tw.tween_callback(func(): burning.append_array(PBR.make_dissolvable(_model)))
+	tw.tween_method(func(v: float):
+		for m in burning:
+			m.set_shader_parameter("amount", v), 0.0, 1.0, 1.6)
 	tw.tween_callback(queue_free)

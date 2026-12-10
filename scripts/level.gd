@@ -10,6 +10,9 @@ var astar := AStarGrid2D.new()
 var windows: Array = []
 var doors: Array = []
 var power_lights: Array = []
+var env: Environment
+var sun: DirectionalLight3D
+var waters: Array = []
 var _walls := {}
 var _mats := {}
 
@@ -19,6 +22,7 @@ func build() -> void:
 	_ground()
 	_walls_and_openings()
 	_scenery()
+	_water()
 	_interactables()
 	_physics_props()
 
@@ -33,6 +37,13 @@ func material(tex: String, tint := Color.WHITE, scale := 0.5, rough := 0.9) -> S
 			m.uv1_triplanar = true
 			m.uv1_world_triplanar = true
 			m.uv1_scale = Vector3.ONE * scale
+			m.normal_enabled = true
+			m.normal_texture = load("res://textures/%s_n.png" % tex)
+			m.normal_scale = 1.0
+			m.roughness_texture = load("res://textures/%s_r.png" % tex)
+			if tex == "metal":
+				m.metallic = 0.65
+			rough = 1.0
 		m.roughness = rough
 		_mats[key] = m
 	return _mats[key]
@@ -65,7 +76,7 @@ func box(center: Vector3, size: Vector3, mat: Material, layer := Defs.L_WORLD, p
 	return root
 
 func model(name: String, pos: Vector3, yaw := 0.0, parent: Node = null) -> Node3D:
-	var n: Node3D = load("res://models/%s.glb" % name).instantiate()
+	var n: Node3D = PBR.spawn(name)
 	(parent if parent else self).add_child(n)
 	n.position = pos
 	n.rotation_degrees.y = yaw
@@ -139,41 +150,74 @@ func path(from: Vector3, to: Vector3) -> PackedVector2Array:
 
 # ------------------------------------------------------------------ world
 func _environment() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.05, 0.08, 0.13)
-	sky_mat.sky_horizon_color = Color(0.45, 0.27, 0.17)
-	sky_mat.ground_horizon_color = Color(0.28, 0.19, 0.15)
-	sky_mat.ground_bottom_color = Color(0.03, 0.03, 0.04)
-	sky_mat.sky_curve = 0.12
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = load("res://shaders/sky.gdshader")
+	sky_mat.set_shader_parameter("noise_tex", load("res://textures/noise.png"))
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
-	var env := Environment.new()
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.40, 0.46, 0.58)
-	env.ambient_light_energy = 0.75
+	env.ambient_light_color = Color(0.46, 0.55, 0.76)
+	env.ambient_light_energy = 1.7
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.4
+	env.tonemap_white = 6.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.20, 0.17, 0.17)
-	env.fog_density = 0.011
-	env.fog_sky_affect = 0.15
+	env.fog_light_color = Color(0.20, 0.17, 0.18)
+	env.fog_density = 0.006
+	env.fog_sky_affect = 0.1
 	env.glow_enabled = true
+	env.glow_intensity = 0.7
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.0
+	env.ssao_radius = 0.8
+	env.ssao_intensity = 1.6
+	env.ssil_intensity = 1.0
+	env.ssr_max_steps = 48
+	env.volumetric_fog_density = 0.018
+	env.volumetric_fog_albedo = Color(0.75, 0.72, 0.75)
+	env.volumetric_fog_length = 48.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.02
+	env.adjustment_saturation = 0.94
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-34, 38, 0)
-	sun.light_color = Color(1.0, 0.72, 0.52)
-	sun.light_energy = 0.75
+	sun.light_color = Color(1.0, 0.70, 0.50)
+	sun.light_energy = 1.7
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 45.0
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_max_distance = 55.0
+	sun.light_volumetric_fog_energy = 0.4
 	add_child(sun)
+
+## Turns the expensive effects on or off (menu toggle for slower PCs).
+func apply_quality(high: bool) -> void:
+	# these effects only exist in the Forward+ renderer (older GPUs fall back to OpenGL)
+	var fancy := high and RenderingServer.get_current_rendering_method() == "forward_plus"
+	env.ssao_enabled = fancy
+	env.ssil_enabled = fancy
+	env.ssr_enabled = fancy
+	env.volumetric_fog_enabled = fancy
+	for l in find_children("*", "OmniLight3D", true, false):
+		if l.has_meta("caster"):
+			l.shadow_enabled = high
+	get_viewport().msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
 
 func _ground() -> void:
 	# one big collider, tiled meshes so each tile gets its own lights
 	box(Vector3(0, -0.5, 0), Vector3(240, 1, 240), null)
-	var paving := material("paving", Color(0.85, 0.85, 0.85), 0.4)
+	var paving := ShaderMaterial.new()
+	paving.shader = load("res://shaders/wet_ground.gdshader")
+	for e in [["albedo_tex", "paving"], ["normal_tex", "paving_n"], ["rough_tex", "paving_r"], ["noise_tex", "noise"]]:
+		paving.set_shader_parameter(e[0], load("res://textures/%s.png" % e[1]))
 	var dirt := material("concrete", Color(0.35, 0.32, 0.29), 0.2)
 	var concrete := material("concrete", Color(0.7, 0.68, 0.64), 0.35)
 	var boards := material("wood", Color(0.6, 0.55, 0.5), 0.4)
@@ -283,11 +327,13 @@ func _scenery() -> void:
 			[Vector3(-20.5, 0, -3), -90], [Vector3(20.5, 0, -3), 90]]:
 		model("lamp", p[0], p[1])
 		var fwd := Vector3(0, 0, 1).rotated(Vector3.UP, deg_to_rad(p[1]))
-		omni(p[0] + fwd * 0.75 + Vector3(0, 3.9, 0), Color(1.0, 0.68, 0.35), 2.2, 11.0)
+		var lamp_light := omni(p[0] + fwd * 0.75 + Vector3(0, 3.9, 0), Color(1.0, 0.66, 0.34), 4.5, 13.0)
+		lamp_light.set_meta("caster", true)
+		lamp_light.light_volumetric_fog_energy = 2.5
 
 	# interior lamps
 	for p in [Vector3(-3.5, 3.4, 9), Vector3(3.5, 3.4, 15)]:
-		omni(p, Color(1.0, 0.83, 0.6), 1.5, 10.0)
+		omni(p, Color(1.0, 0.80, 0.55), 2.0, 10.0).set_meta("caster", true)
 		box(p + Vector3(0, 0.15, 0), Vector3(0.5, 0.08, 0.5), _glow(Color(1.0, 0.8, 0.5)), 0)
 	for p in [Vector3(12.5, 3.4, 8.5), Vector3(18.5, 3.4, 15)]:
 		var l := omni(p, Color(0.7, 0.85, 1.0), 0.35, 10.0)
@@ -319,6 +365,38 @@ func _scenery() -> void:
 	sign_text("PULL THE LEVER", Vector3(18.5, 2.9, 19.98 - 0.99), 180, Color(0.9, 0.75, 0.2), 60)
 
 	_skyline()
+
+func _water() -> void:
+	# the fountain is full again, and a burst main has flooded the west side of the plaza
+	for e in [[Vector3(0, 0.52, -8), Vector2(3.1, 2.9), 0.0, Color(0.03, 0.14, 0.15)],
+			[Vector3(-9.5, 0.035, -0.5), Vector2(13.0, 8.5), 1.0, Color(0.025, 0.075, 0.08)]]:
+		var w := Water.new()
+		w.setup(game, e[1], e[2], e[3])
+		add_child(w)
+		w.position = e[0]
+		waters.append(w)
+	var rust := material("metal", Color(0.7, 0.5, 0.4), 1.0)
+	box(Vector3(-8.5, 1.7, 3.8), Vector3(0.3, 0.3, 0.5), rust, 0)
+	box(Vector3(-8.5, 2.8, 3.9), Vector3(0.3, 2.4, 0.2), rust, 0)
+	var spray := CPUParticles3D.new()
+	var drop := SphereMesh.new()
+	drop.radius = 0.035
+	drop.height = 0.16
+	var dm := StandardMaterial3D.new()
+	dm.albedo_color = Color(0.6, 0.75, 0.8, 0.55)
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.roughness = 0.05
+	drop.material = dm
+	spray.mesh = drop
+	spray.amount = 140
+	spray.lifetime = 0.62
+	spray.direction = Vector3(0, 0.1, -1)
+	spray.spread = 7.0
+	spray.initial_velocity_min = 1.4
+	spray.initial_velocity_max = 2.1
+	spray.gravity = Vector3(0, -9.8, 0)
+	add_child(spray)
+	spray.position = Vector3(-8.5, 1.65, 3.5)
 
 func _glow(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
