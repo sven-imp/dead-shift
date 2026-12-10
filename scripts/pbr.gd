@@ -6,7 +6,7 @@ class_name PBR
 const SURFACES := {
 	"skin": ["skin", 1.0], "skin_dark": ["skin", 1.2], "blood": ["skin", 0.8], "bone": ["skin", 0.6],
 	"shirt": ["cloth", 1.0], "pants": ["cloth", 1.0], "sleeve": ["cloth", 1.0], "glove": ["cloth", 0.7], "boot": ["skin", 0.5],
-	"steel": ["scratched", 0.6], "gunmetal": ["scratched", 0.6], "polymer": ["skin", 0.25], "rust": ["concrete", 1.2],
+	"steel": ["scratched", 0.2], "gunmetal": ["scratched", 0.15], "polymer": ["skin", 0.25], "rust": ["concrete", 1.2],
 	"red": ["scratched", 0.7], "yellow": ["scratched", 0.7], "olive": ["scratched", 0.7], "teal": ["scratched", 0.6],
 	"orange": ["scratched", 0.7], "white": ["scratched", 0.5], "carpaint": ["scratched", 0.5], "stone": ["concrete", 0.8],
 	"wood": ["wood", 0.8], "wood_pale": ["wood", 0.8], "tyre": ["cloth", 1.0],
@@ -51,6 +51,11 @@ static func material(src: Material) -> Material:
 		m.roughness = clampf(m.roughness * 1.35, 0.0, 1.0)
 		m.albedo_texture = load("res://textures/grime.png")
 		match key:
+			"steel", "gunmetal":
+				# clean blued steel: no grime blotches up close in first person
+				m.albedo_texture = null
+				m.roughness_texture = null
+				m.roughness = 0.42
 			"skin", "skin_dark":
 				m.rim_enabled = true
 				m.rim = 0.25

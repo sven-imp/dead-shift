@@ -157,4 +157,9 @@ def pbr_maps():
     save("grime", np.dstack([np.clip(.55 + fbm() * .85, 0, 1)] * 3))
     save("noise", np.dstack([noise(4) * .6 + noise(16) * .4, noise(32), noise(8) * .5 + noise(64) * .5]))
 
-textures(); sounds(); pbr_maps(); print("textures and sounds written")
+def shotgun_sounds():
+    wav("shell_insert", seq(lp(white(.05), 3) * env(.05, .001, 4), sil(.04), click(1100, .06)), .6)
+    wav("splash", lp(white(.3), 5) * env(.3, .02, 3) + lp(white(.3), 18) * env(.3, .005, 2), .5)
+    wav("pump", seq(click(650, .07) + lp(white(.07), 4) * env(.07), sil(.09), click(900, .09) + lp(white(.09), 3) * env(.09)), .75)
+
+textures(); sounds(); pbr_maps(); shotgun_sounds(); print("textures and sounds written")

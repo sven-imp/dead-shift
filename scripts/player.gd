@@ -28,6 +28,8 @@ var _anim: AnimationPlayer
 var _holder: Node3D
 var _cool := 0.0
 var _reloading := 0.0
+var _shell_step := ""      # shell-by-shell reload: start, shell, end
+var _was_empty := false
 var _melee := 0.0
 var _melee_hit := -1.0
 var _since_hurt := 99.0
@@ -333,6 +335,9 @@ func _weapons(delta: float, sprinting: bool) -> void:
 		return
 	var w: Dictionary = slots[slot]
 	if _reloading > 0:
+		if Defs.WEAPONS[w.id].has("shells"):
+			_reload_shells(delta, w)
+			return
 		_reloading -= delta
 		if _reloading <= 0:
 			var take: int = mini(stat(w, "mag") - w.mag, w.reserve)
@@ -352,6 +357,11 @@ func reload() -> void:
 	var w: Dictionary = slots[slot]
 	if w.mag >= stat(w, "mag") or w.reserve <= 0:
 		return
+	if Defs.WEAPONS[w.id].has("shells"):
+		_was_empty = w.mag == 0
+		_shell_step = "start"
+		_reloading = _shell_anim("reload_start", 0.35)
+		return
 	var time: float = Defs.WEAPONS[w.id].reload
 	if perks.has("hands"):
 		time *= 0.5
@@ -359,6 +369,47 @@ func reload() -> void:
 	var length := _anim.get_animation("reload").length
 	_play("reload", length / time)
 	Sfx.play("reload", -2.0, 1.4 / time)
+
+func _shell_anim(name: String, time: float) -> float:
+	if perks.has("hands"):
+		time *= 0.5
+	_play(name, _anim.get_animation(name).length / time)
+	if name == "reload_shell" or name.begins_with("reload_end"):
+		_anim.clear_queue()
+	return time
+
+## One cartridge per cycle. Pulling the trigger interrupts, as with a real pump gun.
+func _reload_shells(delta: float, w: Dictionary) -> void:
+	if Input.is_action_just_pressed("fire") and w.mag > 0:
+		_reloading = 0.0
+		_cool = 0.0
+		fire()
+		return
+	var before := _reloading
+	_reloading -= delta
+	# the round counts at the moment the thumb pushes it home
+	if _shell_step == "shell":
+		var mark: float = Defs.WEAPONS[w.id].reload * (0.5 if perks.has("hands") else 1.0) * 0.25
+		if before > mark and _reloading <= mark and w.reserve > 0 and w.mag < stat(w, "mag"):
+			w.mag += 1
+			w.reserve -= 1
+			Sfx.play("shell_insert", -2.0, randf_range(0.93, 1.07))
+	if _reloading > 0:
+		return
+	if _shell_step == "start" or (_shell_step == "shell" and w.mag < stat(w, "mag") and w.reserve > 0):
+		_shell_step = "shell"
+		_reloading = _shell_anim("reload_shell", Defs.WEAPONS[w.id].reload)
+	elif _shell_step == "shell":
+		_shell_step = "end"
+		if _was_empty:
+			_reloading = _shell_anim("reload_end_pump", 0.7)
+			Sfx.play("pump", -1.0)
+		else:
+			_reloading = _shell_anim("reload_end", 0.35)
+	else:
+		_shell_step = ""
+		_reloading = 0.0
+		_play("idle")
 
 func fire() -> void:
 	var w: Dictionary = slots[slot]
@@ -372,6 +423,8 @@ func fire() -> void:
 	var fire_len := _anim.get_animation("fire").length
 	_play("fire", maxf(1.0, fire_len / d.delay))
 	Sfx.play(d.sound, -3.0, randf_range(0.95, 1.05) * (0.85 if w.upgraded else 1.0))
+	if d.has("shells"):
+		get_tree().create_timer(0.3, false).timeout.connect(func(): Sfx.play("pump", -2.0))
 	_flash_t = 0.05
 	_flash.light_color = Color(0.3, 1.0, 0.4) if w.id == "arc" else (Color(0.4, 0.7, 1.0) if w.upgraded else Color(1.0, 0.7, 0.35))
 	pitch = clampf(pitch + (0.035 if w.id == "shotgun" else 0.008), -1.5, 1.5)

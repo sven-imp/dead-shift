@@ -223,6 +223,10 @@ func explosion(pos: Vector3, radius: float, dmg: float, hurts_player := true) ->
 			p.apply_central_impulse((to.normalized() + Vector3(0, 0.5, 0)) * 90.0)
 			if p.kind == "barrel":
 				get_tree().create_timer(0.18, false).timeout.connect(p.explode)
+	for b in get_tree().get_nodes_in_group("ragdoll_bones"):
+		var away: Vector3 = b.global_position - pos
+		if away.length() < radius:
+			b.linear_velocity += (away.normalized() + Vector3(0, 0.8, 0)) * 7.0 * (1.0 - away.length() / radius)
 	_burst(pos, Color(1.0, 0.5, 0.1), 60, 9.0, 0.22, 0.7, true)
 	_burst(pos, Color(0.12, 0.1, 0.1), 30, 4.0, 0.4, 1.4, false)
 	var l := OmniLight3D.new()

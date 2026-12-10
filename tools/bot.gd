@@ -111,6 +111,28 @@ func _run() -> void:
 	await wait(2.2)
 	check("auto reload", p.slots[0].mag == 10 and p.slots[0].reserve == 20)
 
+	# shotgun: shell-by-shell reload, interruptible by firing
+	p.give_weapon("shotgun")
+	await wait(0.5)
+	p.slots[p.slot].mag = 0
+	p.slots[p.slot].reserve = 20
+	await wait(0.9)
+	var partial: int = p.slots[p.slot].mag
+	check("shotgun loads one shell at a time", partial >= 1 and partial < 6, "mag=%d" % partial)
+	await wait(4.0)
+	check("shotgun fills up", p.slots[p.slot].mag == 6 and p.slots[p.slot].reserve == 14 and p._reloading <= 0)
+	p.slots[p.slot].mag = 2
+	p.reload()
+	await wait(1.0)
+	var had: int = p.slots[p.slot].mag
+	await tap("fire")
+	check("firing interrupts reload", p.slots[p.slot].mag == had - 1 and p._reloading <= 0, "had=%d" % had)
+	p.slots.resize(1)
+	p.mode = "tether"
+	p.slot = 0
+	p.switch_to(0)
+	await wait(0.4)
+
 	# barrier repair
 	var w = game.level.windows[0]
 	w.count = 1
@@ -246,6 +268,32 @@ func _run() -> void:
 	barrel.hit_by_bullet(Vector3.FORWARD)
 	await wait(0.3)
 	check("barrel explodes", barrel.exploded and (not is_instance_valid(z) or z.dead))
+
+	# ragdolls: Jolt is active, the corpse falls and stays above the floor
+	check("Jolt physics selected", ProjectSettings.get_setting("physics/3d/physics_engine") == "Jolt Physics")
+	await clear_zombies()
+	for kind in ["infected", "brute"]:
+		z = game.spawn(kind, game.level.windows[4])
+		z.state = "chase"
+		z._set_collision(true)
+		z.speed = 0.0
+		z.global_position = Vector3(8, 0, -2)
+		await wait(0.3)
+		z.damage(1e9, "blast", false, Vector3.RIGHT)
+		await wait(4.0)
+		var ok: bool = z._ragdoll != null and z._ragdoll.bodies.size() == 12
+		var lowest := 99.0
+		var highest := -99.0
+		var spread := 0.0
+		for body in (z._ragdoll.bodies if z._ragdoll else []):
+			lowest = minf(lowest, body.global_position.y)
+			highest = maxf(highest, body.global_position.y)
+			spread = maxf(spread, body.global_position.distance_to(z._ragdoll.bodies[0].global_position))
+		check(kind + " ragdoll settles", ok and lowest > -0.1 and highest < 1.0 and spread < 1.8,
+			"y %.2f..%.2f spread %.2f" % [lowest, highest, spread])
+		await wait(4.0)
+		check(kind + " corpse is cleaned up", not is_instance_valid(z))
+	check("water surfaces", game.level.waters.size() == 2 and game.level.waters[1].contains(Vector3(-9, 0, 0)))
 
 	# power-ups, brute, mite
 	await clear_zombies()

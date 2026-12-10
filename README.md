@@ -5,13 +5,13 @@ gravity tool. Original models, sounds and names, inspired by the feel of
 Half-Life 2 and Call of Duty Zombies.
 
 ## Play
-1. Install Godot 4.4 or newer (standard build): https://godotengine.org/download
+1. Install Godot 4.7 or newer (standard build): https://godotengine.org/download
 2. Unzip, open Godot, choose **Import**, pick `project.godot`.
 3. Press **F5**. (The first open takes a few seconds to import assets.)
 
 ## Graphics
 PBR materials (normal and roughness maps) and custom shaders: rain puddles,
-pulsing parasite growths, plasma, burn-away deaths, a cloudy sky and a screen
+flowing water, pulsing parasite growths, plasma, burn-away deaths, a cloudy sky and a screen
 post-process. Uses the Forward+ renderer, with an automatic OpenGL fallback.
 If it runs slowly, turn off **High quality graphics** in the pause menu.
 
@@ -33,6 +33,8 @@ If it runs slowly, turn off **High quality graphics** in the pause menu.
 - Start the generator in the Workshop to power Plated Vest, Quick Hands and the
   Overcharger. Second Wind (start room) needs no power.
 - Sawblades cut through lines of infected; barrels explode (shoot or throw them).
+- Dead infected become physics ragdolls (Jolt); explosions throw them around.
+- The shotgun loads shell by shell, and you can fire partway through a reload.
 - Aim for the head: body kills can release the parasite, which then hunts you.
 - An armoured brute arrives every 5th round.
 - Drops: Max Ammo, Instant Kill, Double Points, Purge.

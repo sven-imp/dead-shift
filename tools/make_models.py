@@ -9,6 +9,7 @@ from mathutils import Vector, Matrix, Euler, Quaternion
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FPS = 30
+LOC_SCALE = 1.0
 
 # ---------------------------------------------------------------- materials
 def mat(name, color, rough=0.85, metal=0.0, emit=0.0):
@@ -111,6 +112,20 @@ class Mesh:
         self._add(verts, [[v.index for v in f.verts] for f in bm.faces], M(m), bone, smooth)
         bm.free()
 
+    def prism(self, profile, width, m, bone="root", bevel=0.006, x=0.0):
+        """Extrude a side profile [(y, z), ...] across the X axis."""
+        bm = bmesh.new()
+        face = bm.faces.new([bm.verts.new((x - width / 2, y, z)) for y, z in profile])
+        out = bmesh.ops.extrude_face_region(bm, geom=[face])["geom"]
+        for v in [g for g in out if isinstance(g, bmesh.types.BMVert)]:
+            v.co.x += width
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if bevel > 0:
+            bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=2, affect='EDGES')
+        bm.verts.index_update()
+        self._add([v.co.copy() for v in bm.verts], [[v.index for v in f.verts] for f in bm.faces], M(m), bone, False)
+        bm.free()
+
     def make(self, name):
         me = bpy.data.meshes.new(name)
         me.from_pydata(self.v, [], self.f)
@@ -177,7 +192,7 @@ def action(arm, name, keys):
             if prev is not None: q.make_compatible(prev)
             prev = q
             pb.rotation_quaternion = q
-            pb.location = inv @ Vector(loc)
+            pb.location = inv @ (Vector(loc) * LOC_SCALE)
             pb.keyframe_insert('rotation_quaternion', frame=frame)
             pb.keyframe_insert('location', frame=frame)
     track = arm.animation_data.nla_tracks.new()
@@ -316,8 +331,13 @@ def build_infected(name, heavy=False):
         m.box((0, -.16, 1.80), (.22, .03, .07), "gunmetal", "head", bevel=.01)
         for s, x in (("L", 1), ("R", -1)):
             m.box((x * .17, -.13, .35), (.15, .06, .26), "gunmetal", "shin." + s, bevel=.015)
-    a = rig(name, m, humanoid_bones(w))
+    k = 1.2 if heavy else 1.0
+    m.v = [tuple(c * k for c in p) for p in m.v]
+    a = rig(name, m, [(n, Vector(h) * k, Vector(t) * k, par) for n, h, t, par in humanoid_bones(w)])
+    global LOC_SCALE
+    LOC_SCALE = k
     humanoid_anims(a, heavy)
+    LOC_SCALE = 1.0
     save(name)
 
 def build_mite():
@@ -446,22 +466,98 @@ def build_smg():
     a = weapon_rig("smg", m, [("slide", (0, .06, .045)), ("mag", (0, .09, -.08))])
     gun_anims(a, 60, .03, 4, "slide"); save("smg")
 
+def shell(m, c, bone):
+    """A 12 gauge cartridge lying along +Y."""
+    x, y, z = c
+    m.cyl((x, y - .032, z), (x, y - .018, z), .0135, "yellow", bone, 12)
+    m.cyl((x, y - .018, z), (x, y + .032, z), .0125, "red", bone, 12)
+
 def build_shotgun():
+    """Pump-action shotgun with separate pump, trigger and live/spent shells."""
     reset(); m = Mesh()
-    m.box((0, .02, .02), (.062, .24, .092), "gunmetal", "gun", bevel=.014)
-    m.cyl((0, .13, .048), (0, .66, .048), .022, "steel", "gun")
-    m.cyl((0, .13, .000), (0, .56, .000), .019, "gunmetal", "gun")
-    m.box((0, .34, .000), (.062, .16, .056), "wood", "pump", bevel=.016)
-    for i in range(5): m.box((0, .285 + i * .027, .000), (.066, .008, .045), "wood", "pump")
-    m.box((0, .64, .076), (.01, .012, .012), "yellow", "gun")
-    m.box((0, -.12, -.015), (.048, .10, .07), "wood", "gun", rot=(-18, 0, 0), bevel=.018)
-    m.box((0, -.26, -.07), (.055, .21, .10), "wood", "gun", rot=(-12, 0, 0), bevel=.022, taper=.9)
-    m.box((0, .005, -.045), (.012, .07, .008), "gunmetal", "gun")
-    for i in range(3): m.cyl((.034, -.04 + i * .04, -.005), (.034, -.04 + i * .04, .05), .012, "red", "gun", 8)
-    hand(m, (0, -.095, -.045), "gun")
-    hand(m, (0, .34, -.05), "lhand", True)
-    a = weapon_rig("shotgun", m, [("pump", (0, .34, 0))])
-    gun_anims(a, 80, .10, 14, None, True); save("shotgun")
+    # receiver, ejection port, loading gate
+    m.prism([(-.085, -.030), (.130, -.030), (.140, .000), (.140, .060), (.120, .070), (-.050, .070), (-.085, .045)], .050, "gunmetal", "gun", .007)
+    m.box((.0258, .040, .038), (.002, .090, .028), "polymer", "gun")
+    m.box((.0268, .040, .037), (.002, .078, .019), "steel", "gun")
+    m.box((0, .060, -.031), (.030, .095, .004), "polymer", "gun")
+    for y in (-.045, .095):
+        m.cyl((-.027, y, .000), (.027, y, .000), .005, "steel", "gun", 8)
+    # barrel, rib, bead
+    m.cyl((0, .135, .045), (0, .665, .045), .0165, "gunmetal", "gun", 18)
+    m.cyl((0, .655, .045), (0, .672, .045), .0185, "steel", "gun", 18)
+    m.cyl((0, .668, .045), (0, .674, .045), .0115, "polymer", "gun", 14)
+    for i in range(12):
+        m.box((0, .16 + i * .043, .064), (.006, .012, .008), "gunmetal", "gun")
+    m.box((0, .395, .069), (.010, .515, .004), "gunmetal", "gun")
+    m.ball((0, .645, .076), .005, "yellow", "gun", sub=1)
+    # magazine tube, cap and barrel clamp
+    m.cyl((0, .135, .004), (0, .575, .004), .0155, "gunmetal", "gun", 16)
+    m.cyl((0, .575, .004), (0, .605, .004), .018, "steel", "gun", 14)
+    m.box((0, .555, .025), (.030, .022, .060), "gunmetal", "gun", bevel=.006)
+    # ribbed forend with action bars
+    m.prism([(.255, -.026), (.290, -.034), (.425, -.034), (.455, -.020), (.455, .022), (.255, .022)], .052, "wood", "pump", .011)
+    for i in range(8):
+        m.box((0, .292 + i * .018, -.006), (.056, .006, .040), "wood", "pump", bevel=.002)
+    for x in (.020, -.020):
+        m.box((x, .200, -.004), (.004, .130, .008), "steel", "pump")
+    # trigger group
+    m.prism([(-.060, -.030), (.045, -.030), (.035, -.044), (-.050, -.044)], .026, "polymer", "gun", .003)
+    for a, b in [((-.048, -.044), (-.040, -.072)), ((-.040, -.072), (.012, -.074)), ((.012, -.074), (.034, -.044))]:
+        m.tube((0, a[0], a[1]), (0, b[0], b[1]), .0042, .0042, "gunmetal", "gun", 8)
+    m.prism([(-.006, -.043), (.002, -.043), (-.004, -.063), (-.012, -.066), (-.007, -.056)], .007, "steel", "trigger", .001)
+    # one-piece stock with semi-pistol grip and recoil pad
+    m.prism([(-.082, .042), (-.135, .018), (-.190, .020), (-.420, .004), (-.425, -.118), (-.350, -.112),
+             (-.200, -.070), (-.165, -.095), (-.128, -.092), (-.108, -.058), (-.082, -.032)], .040, "wood", "gun", .012)
+    m.prism([(-.420, .007), (-.448, .003), (-.452, -.120), (-.423, -.121)], .043, "polymer", "gun", .008)
+    shell(m, (0, .040, .035), "eject")      # hidden in the receiver until it is thrown
+    hand(m, (0, -.125, -.055), "gun")
+    hand(m, (0, .350, -.058), "lhand", True)
+    shell(m, (.005, .350, -.058), "load")   # hidden in the glove until it is fed
+    bones = [("root", (0, 0, 0), (0, .1, 0), None), ("gun", (0, 0, 0), (0, .15, 0), "root"),
+             ("lhand", (0, .35, -.058), (0, .43, -.058), "gun"), ("load", (.005, .35, -.058), (.005, .39, -.058), "lhand"),
+             ("pump", (0, .35, 0), (0, .43, 0), "gun"), ("trigger", (0, -.002, -.043), (0, .03, -.043), "gun"),
+             ("eject", (0, .04, .035), (0, .08, .035), "gun")]
+    a = rig("shotgun", m, bones)
+    shotgun_anims(a); save("shotgun")
+
+def shotgun_anims(a):
+    z = (0, 0, 0)
+    def pump_stroke(start):
+        """12 frames: rack back, throw the spent shell, slam forward."""
+        back = (0, -.115, 0)
+        stroke = [(start, z, z), (start + 5, z, back), (start + 7, z, back), (start + 12, z, z)]
+        hidden = (0, 0, 0)
+        eject = [(1, z, hidden), (start + 3, z, hidden), (start + 5, (0, 0, -35), (.06, -.01, .02)),
+                 (start + 8, (40, 60, -90), (.20, -.05, .08)), (start + 12, (130, 150, -160), (.36, -.12, -.10)),
+                 (start + 13, z, hidden)]
+        return stroke, eject
+    action(a, "idle", {"gun": [(1, z), (30, (.7, 0, 0), (0, 0, .004)), (60, z)]})
+    stroke, eject = pump_stroke(9)
+    action(a, "fire", {"gun": [(1, z), (3, (13, 0, 2), (0, -.095, .02)), (8, (4, 0, 0), (0, -.02, 0)),
+                               (14, (3, -10, 0)), (24, z)],
+                       "trigger": [(1, z), (2, z, (0, -.007, 0)), (8, z)],
+                       "pump": [(1, z)] + stroke + [(25, z)], "lhand": [(1, z)] + stroke + [(25, z)], "eject": eject})
+    # shell-by-shell loading: roll the port into view, feed, repeat, return
+    pose = ((16, 38, 7), (-.035, .01, .025))
+    port = (0, -.285, -.012)      # thumb at the loading gate
+    below = (-.03, -.335, -.125)  # fingers holding the next shell
+    pouch = (-.10, -.40, -.33)    # down at the belt
+    out = (.0, .012, .045)        # shell offset: pinched above the glove
+    action(a, "reload_start", {"gun": [(1, z), (11, *pose)],
+                               "lhand": [(1, z), (6, z, (-.04, -.18, -.14)), (11, z, pouch)],
+                               "load": [(1, z, z), (11, z, out)]})
+    action(a, "reload_shell", {"gun": [(1, *pose), (9, (17, 40, 7), (-.035, .01, .027)), (11, (14, 36, 7), (-.035, .004, .022)), (15, *pose)],
+                               "lhand": [(1, z, pouch), (6, z, below), (10, z, port), (12, z, (0, -.255, -.012)), (15, z, pouch)],
+                               "load": [(1, z, out), (6, (0, 0, 0), out), (10, z, (0, .035, .048)), (12, z, (0, .115, .075)),
+                                        (13, z, z), (15, z, out)]})
+    action(a, "reload_end", {"gun": [(1, *pose), (11, z)], "lhand": [(1, z, pouch), (6, z, (-.04, -.15, -.12)), (11, z, z)],
+                             "load": [(1, z, z)]})
+    stroke, eject = pump_stroke(11)
+    stroke = [(f, r, l) for f, r, l in stroke]
+    action(a, "reload_end_pump", {"gun": [(1, *pose), (11, z), (16, (6, -8, 0)), (24, z)],
+                                  "lhand": [(1, z, pouch), (6, z, (-.04, -.15, -.12))] + stroke + [(25, z)],
+                                  "pump": [(1, z)] + stroke + [(25, z)], "load": [(1, z, z)]})
+    action(a, "raise", {"gun": [(1, (-45, 0, 0), (0, -.08, -.25)), (12, z)]})
 
 def build_arc():
     reset(); m = Mesh()

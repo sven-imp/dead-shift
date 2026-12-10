@@ -12,6 +12,7 @@ var doors: Array = []
 var power_lights: Array = []
 var env: Environment
 var sun: DirectionalLight3D
+var waters: Array = []
 var _walls := {}
 var _mats := {}
 
@@ -21,6 +22,7 @@ func build() -> void:
 	_ground()
 	_walls_and_openings()
 	_scenery()
+	_water()
 	_interactables()
 	_physics_props()
 
@@ -363,6 +365,38 @@ func _scenery() -> void:
 	sign_text("PULL THE LEVER", Vector3(18.5, 2.9, 19.98 - 0.99), 180, Color(0.9, 0.75, 0.2), 60)
 
 	_skyline()
+
+func _water() -> void:
+	# the fountain is full again, and a burst main has flooded the west side of the plaza
+	for e in [[Vector3(0, 0.52, -8), Vector2(3.1, 2.9), 0.0, Color(0.03, 0.14, 0.15)],
+			[Vector3(-9.5, 0.035, -0.5), Vector2(13.0, 8.5), 1.0, Color(0.025, 0.075, 0.08)]]:
+		var w := Water.new()
+		w.setup(game, e[1], e[2], e[3])
+		add_child(w)
+		w.position = e[0]
+		waters.append(w)
+	var rust := material("metal", Color(0.7, 0.5, 0.4), 1.0)
+	box(Vector3(-8.5, 1.7, 3.8), Vector3(0.3, 0.3, 0.5), rust, 0)
+	box(Vector3(-8.5, 2.8, 3.9), Vector3(0.3, 2.4, 0.2), rust, 0)
+	var spray := CPUParticles3D.new()
+	var drop := SphereMesh.new()
+	drop.radius = 0.035
+	drop.height = 0.16
+	var dm := StandardMaterial3D.new()
+	dm.albedo_color = Color(0.6, 0.75, 0.8, 0.55)
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.roughness = 0.05
+	drop.material = dm
+	spray.mesh = drop
+	spray.amount = 140
+	spray.lifetime = 0.62
+	spray.direction = Vector3(0, 0.1, -1)
+	spray.spread = 7.0
+	spray.initial_velocity_min = 1.4
+	spray.initial_velocity_max = 2.1
+	spray.gravity = Vector3(0, -9.8, 0)
+	add_child(spray)
+	spray.position = Vector3(-8.5, 1.65, 3.5)
 
 func _glow(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

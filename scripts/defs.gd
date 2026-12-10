@@ -7,12 +7,13 @@ const L_ZOMBIE := 4
 const L_PROP := 8
 const L_BLOCKER := 16   # stops the player but not bullets (windows)
 const L_HITBOX := 32
+const L_RAGDOLL := 64
 
 const WEAPONS := {
 	"pistol": {"name": "Service Pistol", "model": "pistol", "sound": "pistol", "damage": 40.0, "delay": 0.17,
 		"mag": 10, "reserve": 80, "start_reserve": 50, "auto": false, "pellets": 1, "spread": 0.010, "reload": 1.4},
 	"shotgun": {"name": "Pump Shotgun", "model": "shotgun", "sound": "shotgun", "damage": 34.0, "delay": 0.80,
-		"mag": 6, "reserve": 48, "start_reserve": 36, "auto": false, "pellets": 8, "spread": 0.065, "reload": 2.6},
+		"mag": 6, "reserve": 48, "start_reserve": 36, "auto": false, "pellets": 8, "spread": 0.065, "reload": 0.5, "shells": true},
 	"smg": {"name": "Militia SMG", "model": "smg", "sound": "smg", "damage": 34.0, "delay": 0.085,
 		"mag": 32, "reserve": 224, "start_reserve": 160, "auto": true, "pellets": 1, "spread": 0.025, "reload": 2.0},
 	"arc": {"name": "Arc Rifle", "model": "arcrifle", "sound": "arc", "damage": 600.0, "delay": 0.45,
