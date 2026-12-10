@@ -1,0 +1,292 @@
+class_name Zombie
+extends CharacterBody3D
+## An infected citizen, an armoured brute, or the parasite ("mite") that crawls out.
+
+var game
+var kind := "infected"
+var health := 100.0
+var max_health := 100.0
+var speed := 1.3
+var runner := false
+var dead := false
+var state := "approach"   # approach, tear, climb, chase
+var barrier: Barrier
+var _anim: AnimationPlayer
+var _model: Node3D
+var _areas: Array = []
+var _goal := Vector3.ZERO
+var _path := PackedVector2Array()
+var _repath := 0.0
+var _timer := 0.0
+var _attack := 0.0
+var _swing := -1.0
+var _groan := 0.0
+var _climb_from := Vector3.ZERO
+var _stuck := 0.0
+var _last_pos := Vector3.ZERO
+
+func setup(p_game, p_kind: String, round_num: int, p_barrier: Barrier) -> void:
+	game = p_game
+	kind = p_kind
+	barrier = p_barrier
+	var hp := Defs.zombie_health(round_num)
+	match kind:
+		"brute":
+			health = hp * 7.0 + 600.0
+			speed = 1.9
+		"mite":
+			health = 30.0 + round_num * 8.0
+			speed = 3.9
+			state = "chase"
+		_:
+			health = hp
+			runner = randf() < clampf((round_num - 2) * 0.14, 0.0, 0.85)
+			speed = randf_range(3.4, 4.3) if runner else randf_range(1.2, 1.7) + minf(round_num * 0.08, 0.6)
+	max_health = health
+
+func _ready() -> void:
+	add_to_group("zombies")
+	floor_snap_length = 0.3
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = {"infected": 0.30, "brute": 0.48, "mite": 0.25}[kind]
+	cap.height = {"infected": 1.7, "brute": 2.0, "mite": 0.5}[kind]
+	cs.shape = cap
+	cs.position.y = cap.height / 2
+	add_child(cs)
+	_model = load("res://models/%s.glb" % kind).instantiate()
+	add_child(_model)
+	var s := randf_range(0.94, 1.06)
+	if kind == "brute":
+		s = 1.2
+	_model.scale = Vector3.ONE * s
+	_anim = _model.find_children("*", "AnimationPlayer", true, false)[0]
+	for a in ["idle", "walk", "run"]:
+		if _anim.has_animation(a):
+			_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+	_hitboxes()
+	collision_layer = Defs.L_ZOMBIE
+	_set_collision(state == "chase")
+	_groan = randf_range(0.5, 5.0)
+	if barrier:
+		_goal = barrier.outside_point()
+	_play_move()
+
+func _set_collision(on: bool) -> void:
+	collision_mask = (Defs.L_WORLD | Defs.L_PLAYER | Defs.L_ZOMBIE | Defs.L_PROP) if on else 0
+
+func center_height() -> float:
+	return {"infected": 1.1, "brute": 1.35, "mite": 0.25}[kind]
+
+func _area(shape: Shape3D, pos: Vector3, parent: Node, head: bool) -> void:
+	var a := Area3D.new()
+	a.collision_layer = Defs.L_HITBOX
+	a.collision_mask = 0
+	a.monitoring = false
+	a.set_meta("zombie", self)
+	a.set_meta("head", head)
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	a.add_child(cs)
+	parent.add_child(a)
+	a.position = pos
+	_areas.append(a)
+
+func _hitboxes() -> void:
+	if kind == "mite":
+		var s := SphereShape3D.new()
+		s.radius = 0.34
+		_area(s, Vector3(0, 0.22, 0), self, false)
+		return
+	var skel: Skeleton3D = _model.find_children("*", "Skeleton3D", true, false)[0]
+	var head_att := BoneAttachment3D.new()
+	skel.add_child(head_att)
+	head_att.bone_name = "head"
+	var hs := SphereShape3D.new()
+	hs.radius = 0.17
+	_area(hs, Vector3(0, 0.12, 0), head_att, true)
+	var body_att := BoneAttachment3D.new()
+	skel.add_child(body_att)
+	body_att.bone_name = "spine"
+	var torso := CapsuleShape3D.new()
+	torso.radius = 0.36 if kind == "brute" else 0.24
+	torso.height = 0.78
+	_area(torso, Vector3(0, 0.14, 0), body_att, false)
+	var legs := CapsuleShape3D.new()
+	legs.radius = 0.2
+	legs.height = 0.95
+	_area(legs, Vector3(0, 0.48, 0), self, false)
+
+func _play_move() -> void:
+	if kind == "mite":
+		_anim.play("walk", 0.15, 1.6)
+	elif runner:
+		_anim.play("run", 0.2, speed / 3.6)
+	else:
+		_anim.play("walk", 0.2, clampf(speed / (1.9 if kind == "brute" else 1.25), 0.8, 1.7))
+
+func _face(dir: Vector3, delta: float) -> void:
+	if Vector2(dir.x, dir.z).length() > 0.01:
+		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), minf(1.0, delta * 9.0))
+
+func _physics_process(delta: float) -> void:
+	if dead:
+		return
+	_groan -= delta
+	if _groan <= 0:
+		_groan = randf_range(3.5, 9.0)
+		Sfx.play_at("mite" if kind == "mite" else "groan%d" % (randi() % 3), global_position + Vector3(0, 1, 0), -3.0, 0.7 if kind == "brute" else randf_range(0.85, 1.15))
+	_attack = maxf(0.0, _attack - delta)
+	match state:
+		"approach": _approach(delta)
+		"tear": _tear(delta)
+		"climb": _climb(delta)
+		"chase": _chase(delta)
+
+func _approach(delta: float) -> void:
+	var d := _goal - global_position
+	d.y = 0
+	if d.length() < 0.12:
+		state = "tear"
+		_timer = 0.9
+		return
+	_face(d, delta)
+	global_position += d.normalized() * minf(speed * delta, d.length())
+
+func _tear(delta: float) -> void:
+	_face(barrier.inward, delta)
+	if barrier.count <= 0:
+		state = "climb"
+		_timer = 0.0
+		_climb_from = global_position
+		_anim.play("climb", 0.1, 1.1 / 1.15)
+		return
+	_timer -= delta
+	if _anim.current_animation != "attack":
+		_anim.play("attack", 0.15, 0.7)
+	# swipe at a player standing too close to the window
+	_try_attack(delta, 1.9)
+	if _timer <= 0:
+		_timer = 0.7 if kind == "brute" else 1.4
+		barrier.tear()
+		_anim.stop()
+		_anim.play("attack", 0.1, 0.7)
+
+func _climb(delta: float) -> void:
+	_timer += delta / 1.15
+	var t := minf(_timer, 1.0)
+	var p := _climb_from.lerp(barrier.inside_point(), t)
+	p.y = sin(t * PI) * 0.55
+	global_position = p
+	_face(barrier.inward, delta)
+	if t >= 1.0:
+		global_position.y = 0.0
+		state = "chase"
+		_set_collision(true)
+		_play_move()
+
+func _try_attack(delta: float, reach: float) -> void:
+	var player = game.player
+	var to: Vector3 = player.global_position - global_position
+	if _swing >= 0.0:
+		_swing -= delta
+		if _swing < 0.0 and to.length() < reach + 0.35 and not player.down:
+			player.hurt({"infected": 34.0, "brute": 60.0, "mite": 12.0}[kind], global_position)
+		return
+	if to.length() < reach and absf(to.y) < 1.4 and _attack <= 0 and not player.down:
+		_attack = 1.15 if kind != "mite" else 0.9
+		_swing = 0.38
+		_anim.stop()
+		_anim.play("attack", 0.08, 1.1)
+		Sfx.play_at("mite" if kind == "mite" else "zattack", global_position + Vector3(0, 1.2, 0), 0.0, randf_range(0.9, 1.1))
+
+func _chase(delta: float) -> void:
+	var player = game.player
+	var to: Vector3 = player.global_position - global_position
+	to.y = 0
+	var reach := 1.9 if kind == "brute" else 1.4
+	_try_attack(delta, reach)
+	var dir := to.normalized()
+	var dist := to.length()
+	_repath -= delta
+	if _repath <= 0:
+		_repath = randf_range(0.25, 0.45)
+		if game.level.clear_line(global_position, player.global_position):
+			_path = PackedVector2Array()
+		else:
+			_path = game.level.path(global_position, player.global_position)
+			if _path.size() > 1:
+				_path.remove_at(0)
+	if _path.size() > 0:
+		var next := Vector3(_path[0].x, global_position.y, _path[0].y)
+		if next.distance_to(global_position) < 0.45:
+			_path.remove_at(0)
+		dir = (next - global_position).normalized()
+	var move := speed
+	if dist < reach * 0.65:
+		move = 0.0
+	if _swing >= 0.0:
+		move *= 0.35
+	_face(dir if move > 0 else to, delta)
+	velocity.x = dir.x * move
+	velocity.z = dir.z * move
+	velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
+	move_and_slide()
+	for i in get_slide_collision_count():
+		var c = get_slide_collision(i).get_collider()
+		if c is PhysProp and not c.held:
+			c.apply_central_impulse(dir * 40.0 * delta * (3.0 if kind == "brute" else 1.0))
+	# unstick: sidestep if we wanted to move but did not
+	_stuck += delta
+	if _stuck > 1.0:
+		if move > 0 and global_position.distance_to(_last_pos) < speed * 0.2:
+			global_position += Vector3(-dir.z, 0, dir.x) * (0.25 if randf() < 0.5 else -0.25)
+			_repath = 0.0
+		_stuck = 0.0
+		_last_pos = global_position
+	if _swing < 0.0 and _anim.current_animation != "attack":
+		var want := "run" if runner else "walk"
+		if _anim.current_animation != want:
+			_play_move()
+	elif _swing < 0.0 and not _anim.is_playing():
+		_play_move()
+
+## source: "bullet", "melee", "tether", "blast", "arc", "nuke"
+func damage(amount: float, source: String, headshot: bool, direction: Vector3) -> void:
+	if dead:
+		return
+	if headshot:
+		amount *= 2.5
+	if game.instakill > 0 and source != "nuke":
+		amount = health + 1
+	health -= amount
+	if health <= 0:
+		_die(source, headshot, direction)
+	elif source in ["bullet", "arc"]:
+		game.award(10)
+
+func _die(source: String, headshot: bool, direction: Vector3) -> void:
+	dead = true
+	remove_from_group("zombies")
+	collision_layer = 0
+	collision_mask = 0
+	for a in _areas:
+		a.collision_layer = 0
+	if source != "nuke":
+		var points := 60
+		if headshot:
+			points = 100
+		elif source == "melee":
+			points = 130
+		if kind == "brute":
+			points = 500
+		game.award(points)
+	Sfx.play_at("mite" if kind == "mite" else "zdie", global_position + Vector3(0, 1, 0), 0.0, 0.7 if kind == "brute" else randf_range(0.9, 1.15))
+	if direction.length() > 0.1 and kind != "mite":
+		rotation.y = atan2(-direction.x, -direction.z)
+	_anim.play("death", 0.1, 1.15)
+	game.zombie_died(self, source, headshot)
+	var tw := create_tween()
+	tw.tween_interval(3.0)
+	tw.tween_property(_model, "position:y", -0.8, 1.2)
+	tw.tween_callback(queue_free)

@@ -1,0 +1,551 @@
+class_name Player
+extends CharacterBody3D
+
+const WALK := 4.4
+const SPRINT := 6.8
+const EYE := 1.62
+
+var game
+var camera: Camera3D
+var flashlight: SpotLight3D
+var health := 100.0
+var max_health := 100.0
+var points := 500
+var perks := {}
+var down := false
+var god := false
+var slots: Array = []        # [{id, mag, reserve, upgraded}]
+var slot := 0
+var mode := "gun"            # gun, tether
+var held: PhysProp
+var yaw := 0.0
+var pitch := 0.0
+var sensitivity := 0.0022
+
+var _views := {}
+var _view: Node3D
+var _anim: AnimationPlayer
+var _holder: Node3D
+var _cool := 0.0
+var _reloading := 0.0
+var _melee := 0.0
+var _melee_hit := -1.0
+var _since_hurt := 99.0
+var _bob := 0.0
+var _kick := 0.0
+var _flash: OmniLight3D
+var _flash_t := 0.0
+var _hum: AudioStreamPlayer
+var _invuln := 0.0
+
+func _ready() -> void:
+	collision_layer = Defs.L_PLAYER
+	collision_mask = Defs.L_WORLD | Defs.L_ZOMBIE | Defs.L_PROP | Defs.L_BLOCKER
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.36
+	cap.height = 1.8
+	cs.shape = cap
+	cs.position.y = 0.9
+	add_child(cs)
+	camera = Camera3D.new()
+	camera.fov = 78
+	camera.near = 0.03
+	camera.far = 400
+	camera.position.y = EYE
+	add_child(camera)
+	camera.make_current()
+	flashlight = SpotLight3D.new()
+	flashlight.spot_range = 22
+	flashlight.spot_angle = 30
+	flashlight.light_energy = 1.8
+	flashlight.light_color = Color(0.95, 0.95, 0.88)
+	flashlight.visible = false
+	camera.add_child(flashlight)
+	_holder = Node3D.new()
+	_holder.position = Vector3(0.12, -0.125, -0.23)
+	_holder.scale = Vector3.ONE * 0.62
+	camera.add_child(_holder)
+	_flash = OmniLight3D.new()
+	_flash.light_color = Color(1.0, 0.7, 0.35)
+	_flash.omni_range = 7
+	_flash.light_energy = 0.0
+	_flash.position = Vector3(0.1, -0.05, -0.8)
+	camera.add_child(_flash)
+	_hum = AudioStreamPlayer.new()
+	_hum.stream = Sfx.stream("hum")
+	_hum.volume_db = -8
+	add_child(_hum)
+	_hum.finished.connect(func(): if held: _hum.play())
+	slots = [_new_weapon("pistol")]
+	_equip("pistol")
+
+func _new_weapon(id: String) -> Dictionary:
+	var d: Dictionary = Defs.WEAPONS[id]
+	return {"id": id, "mag": d.mag, "reserve": d.start_reserve, "upgraded": false}
+
+func current():
+	return slots[slot] if mode == "gun" else null
+
+func stat(w: Dictionary, key: String):
+	var v = Defs.WEAPONS[w.id][key]
+	if w.upgraded:
+		if key == "damage":
+			return v * 2.5
+		if key == "mag" or key == "reserve":
+			return int(v * 1.5)
+	return v
+
+func weapon_name() -> String:
+	if mode == "tether":
+		return "Mag-Tether"
+	var w: Dictionary = slots[slot]
+	return ("Overcharged " if w.upgraded else "") + Defs.WEAPONS[w.id].name
+
+# ------------------------------------------------------------------ view models
+func _equip(model_name: String) -> void:
+	if _view:
+		_view.visible = false
+	if not _views.has(model_name):
+		var v: Node3D = load("res://models/%s.glb" % model_name).instantiate()
+		_holder.add_child(v)
+		for mi in v.find_children("*", "MeshInstance3D", true, false):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var ap: AnimationPlayer = v.find_children("*", "AnimationPlayer", true, false)[0]
+		for a in ["idle", "hold"]:
+			if ap.has_animation(a):
+				ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+		_views[model_name] = v
+	_view = _views[model_name]
+	_view.visible = true
+	_anim = _view.find_children("*", "AnimationPlayer", true, false)[0]
+	_play("raise")
+
+func _play(name: String, speed := 1.0) -> void:
+	if _anim.has_animation(name):
+		_anim.stop()
+		_anim.play(name, -1, speed)
+		if name != "idle" and name != "hold":
+			_anim.queue("idle")
+
+func switch_to(index: int) -> void:
+	if _melee > 0 or index >= slots.size() or (mode == "gun" and index == slot):
+		return
+	_drop_held()
+	mode = "gun"
+	slot = index
+	_reloading = 0.0
+	_cool = 0.35
+	_equip(Defs.WEAPONS[slots[slot].id].model)
+
+func equip_tether() -> void:
+	if mode == "tether" or _melee > 0:
+		return
+	mode = "tether"
+	_reloading = 0.0
+	_cool = 0.3
+	_equip("tether")
+
+func cycle(step: int) -> void:
+	var order := []
+	for i in slots.size():
+		order.append(i)
+	order.append(-1)
+	var at := order.find(slot if mode == "gun" else -1)
+	var nxt: int = order[wrapi(at + step, 0, order.size())]
+	if nxt < 0:
+		equip_tether()
+	else:
+		switch_to(nxt)
+
+# ------------------------------------------------------------------ inventory
+func has_weapon(id: String) -> bool:
+	return slots.any(func(w): return w.id == id)
+
+func ammo_full(id: String) -> bool:
+	for w in slots:
+		if w.id == id:
+			return w.reserve >= stat(w, "reserve")
+	return false
+
+func refill(id: String) -> void:
+	for w in slots:
+		if w.id == id:
+			w.reserve = stat(w, "reserve")
+
+func max_ammo() -> void:
+	for w in slots:
+		w.mag = stat(w, "mag")
+		w.reserve = stat(w, "reserve")
+	_reloading = 0.0
+
+func give_weapon(id: String) -> void:
+	if has_weapon(id):
+		refill(id)
+		return
+	_drop_held()
+	var w := _new_weapon(id)
+	if slots.size() < 2:
+		slots.append(w)
+		slot = slots.size() - 1
+	else:
+		slots[slot] = w
+	mode = "gun"
+	_reloading = 0.0
+	_cool = 0.35
+	_equip(Defs.WEAPONS[id].model)
+
+func upgrade_current() -> void:
+	var w: Dictionary = slots[slot]
+	w.upgraded = true
+	w.mag = stat(w, "mag")
+	w.reserve = stat(w, "reserve")
+	_play("raise", 0.5)
+
+func add_perk(p: String) -> void:
+	perks[p] = true
+	if p == "vest":
+		max_health = 200.0
+		health = 200.0
+	Sfx.play("powerup")
+	game.hud.banner(Defs.PERKS[p].name.to_upper(), Defs.PERKS[p].color.lightened(0.3))
+
+func earn(n: int) -> void:
+	points += n
+
+func spend(n: int) -> bool:
+	if points < n:
+		Sfx.play("deny")
+		return false
+	points -= n
+	Sfx.play("buy")
+	return true
+
+# ------------------------------------------------------------------ damage
+func hurt(amount: float, from: Vector3) -> void:
+	if down or god or _invuln > 0:
+		return
+	health -= amount
+	_since_hurt = 0.0
+	_kick = 0.12 if randf() < 0.5 else -0.12
+	Sfx.play("hurt", -2.0, randf_range(0.9, 1.1))
+	game.hud.hurt_flash(from)
+	if health <= 0:
+		if perks.has("wind"):
+			perks.clear()
+			max_health = 100.0
+			health = 100.0
+			_invuln = 3.0
+			game.explosion(global_position + Vector3(0, 0.5, 0), 4.5, Defs.zombie_health(game.round_num) * 0.6, false)
+			game.hud.banner("SECOND WIND", Color(0.4, 0.7, 1.0))
+		else:
+			down = true
+			health = 0
+			_drop_held()
+			game.game_over()
+
+# ------------------------------------------------------------------ input
+func _unhandled_input(event: InputEvent) -> void:
+	if down or not game.running:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		yaw -= event.relative.x * sensitivity
+		pitch = clampf(pitch - event.relative.y * sensitivity, -1.5, 1.5)
+	elif event.is_action_pressed("slot1"):
+		switch_to(0)
+	elif event.is_action_pressed("slot2"):
+		switch_to(1)
+	elif event.is_action_pressed("tether"):
+		if mode == "tether":
+			switch_to(slot)
+			mode = "gun"
+		else:
+			equip_tether()
+	elif event.is_action_pressed("next_weapon"):
+		cycle(1)
+	elif event.is_action_pressed("prev_weapon"):
+		cycle(-1)
+	elif event.is_action_pressed("reload"):
+		reload()
+	elif event.is_action_pressed("melee"):
+		melee()
+	elif event.is_action_pressed("flashlight"):
+		flashlight.visible = not flashlight.visible
+		Sfx.play("empty", -6.0, 1.4)
+
+func _physics_process(delta: float) -> void:
+	_since_hurt += delta
+	_invuln = maxf(0.0, _invuln - delta)
+	_cool = maxf(0.0, _cool - delta)
+	_flash_t -= delta
+	_flash.light_energy = 3.0 if _flash_t > 0 else 0.0
+	if down:
+		camera.position.y = lerpf(camera.position.y, 0.35, delta * 4)
+		camera.rotation.z = lerpf(camera.rotation.z, 1.0, delta * 3)
+		return
+	if _since_hurt > 3.5 and health < max_health:
+		health = minf(max_health, health + delta * 55.0)
+
+	var input := Input.get_vector("left", "right", "forward", "back")
+	var wish := Basis(Vector3.UP, yaw) * Vector3(input.x, 0, input.y)
+	var sprinting := Input.is_action_pressed("sprint") and input.y < -0.1 and _reloading <= 0
+	var spd := SPRINT if sprinting else WALK
+	var accel := 14.0 if is_on_floor() else 3.0
+	velocity.x = lerpf(velocity.x, wish.x * spd, minf(1.0, accel * delta))
+	velocity.z = lerpf(velocity.z, wish.z * spd, minf(1.0, accel * delta))
+	if is_on_floor():
+		velocity.y = 5.0 if Input.is_action_just_pressed("jump") else 0.0
+	else:
+		velocity.y -= 15.0 * delta
+	move_and_slide()
+	for i in get_slide_collision_count():
+		var c = get_slide_collision(i).get_collider()
+		if c is PhysProp and not c.held:
+			c.apply_central_impulse(-get_slide_collision(i).get_normal() * 3.0)
+
+	rotation.y = yaw
+	_kick = lerpf(_kick, 0.0, minf(1.0, delta * 8.0))
+	camera.rotation = Vector3(pitch, 0, _kick * 0.3)
+	var moving := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and moving > 0.5:
+		_bob += delta * moving * 1.8
+	camera.position.y = EYE + sin(_bob * 2.0) * 0.025
+	var sprint_pose := Vector3(0.25, 0.55, 0) if sprinting and mode == "gun" and _melee <= 0 else Vector3.ZERO
+	_holder.rotation = _holder.rotation.lerp(sprint_pose, minf(1.0, delta * 10))
+	_holder.position = Vector3(0.12 + cos(_bob) * 0.006, -0.125 - absf(sin(_bob)) * 0.008, -0.23)
+
+	_weapons(delta, sprinting)
+	_interact()
+
+func _weapons(delta: float, sprinting: bool) -> void:
+	if _melee > 0:
+		_melee -= delta
+		if _melee_hit >= 0:
+			_melee_hit -= delta
+			if _melee_hit < 0:
+				_melee_strike()
+		if _melee <= 0:
+			_equip("tether" if mode == "tether" else Defs.WEAPONS[slots[slot].id].model)
+		return
+	if mode == "tether":
+		_tether(delta)
+		return
+	var w: Dictionary = slots[slot]
+	if _reloading > 0:
+		_reloading -= delta
+		if _reloading <= 0:
+			var take: int = mini(stat(w, "mag") - w.mag, w.reserve)
+			w.mag += take
+			w.reserve -= take
+		return
+	var auto: bool = Defs.WEAPONS[w.id].auto
+	var trigger := Input.is_action_pressed("fire") if auto else Input.is_action_just_pressed("fire")
+	if trigger and _cool <= 0 and not sprinting:
+		fire()
+	elif w.mag == 0 and w.reserve > 0 and _cool <= 0:
+		reload()
+
+func reload() -> void:
+	if mode != "gun" or _reloading > 0 or _melee > 0:
+		return
+	var w: Dictionary = slots[slot]
+	if w.mag >= stat(w, "mag") or w.reserve <= 0:
+		return
+	var time: float = Defs.WEAPONS[w.id].reload
+	if perks.has("hands"):
+		time *= 0.5
+	_reloading = time
+	var length := _anim.get_animation("reload").length
+	_play("reload", length / time)
+	Sfx.play("reload", -2.0, 1.4 / time)
+
+func fire() -> void:
+	var w: Dictionary = slots[slot]
+	if w.mag <= 0:
+		_cool = 0.25
+		Sfx.play("empty")
+		return
+	var d: Dictionary = Defs.WEAPONS[w.id]
+	w.mag -= 1
+	_cool = d.delay
+	var fire_len := _anim.get_animation("fire").length
+	_play("fire", maxf(1.0, fire_len / d.delay))
+	Sfx.play(d.sound, -3.0, randf_range(0.95, 1.05) * (0.85 if w.upgraded else 1.0))
+	_flash_t = 0.05
+	_flash.light_color = Color(0.3, 1.0, 0.4) if w.id == "arc" else (Color(0.4, 0.7, 1.0) if w.upgraded else Color(1.0, 0.7, 0.35))
+	pitch = clampf(pitch + (0.035 if w.id == "shotgun" else 0.008), -1.5, 1.5)
+	var total_hit := false
+	var any_head := false
+	var any_kill := false
+	var hits := {}   # zombie -> [damage, headshot, dir]
+	for i in d.pellets:
+		var dir := -camera.global_transform.basis.z
+		var spread: float = d.spread * (1.0 + Vector2(velocity.x, velocity.z).length() * 0.12)
+		dir = (dir + camera.global_transform.basis.x * randfn(0, spread * 0.6) + camera.global_transform.basis.y * randfn(0, spread * 0.6)).normalized()
+		var r := raycast(camera.global_position, dir, 70.0)
+		var end: Vector3 = camera.global_position + dir * 70.0
+		if r:
+			end = r.position
+			var c = r.collider
+			if c is Area3D and c.has_meta("zombie"):
+				var z = c.get_meta("zombie")
+				var head: bool = c.get_meta("head")
+				if not hits.has(z):
+					hits[z] = [0.0, false, dir]
+				hits[z][0] += stat(w, "damage")
+				hits[z][1] = hits[z][1] or head
+				game.blood(r.position, head)
+			elif c is PhysProp:
+				c.hit_by_bullet(dir)
+			else:
+				game.spark(r.position)
+		if i < 3:
+			var muzzle: Vector3 = camera.global_transform * Vector3(0.11, -0.09, -0.6)
+			game.tracer(muzzle, end, _flash.light_color, 0.025 if w.id == "arc" else 0.006)
+		if w.id == "arc":
+			_arc_chain(end, hits, stat(w, "damage"))
+	for z in hits:
+		total_hit = true
+		var h: Array = hits[z]
+		z.damage(h[0], "arc" if w.id == "arc" else "bullet", h[1], h[2])
+		any_head = any_head or h[1]
+		any_kill = any_kill or z.dead
+	if total_hit:
+		game.hud.hitmarker(any_kill)
+		Sfx.play("headshot" if any_head else "hit", -6.0)
+
+func _arc_chain(from: Vector3, hits: Dictionary, dmg: float) -> void:
+	var count := 0
+	for z in get_tree().get_nodes_in_group("zombies"):
+		var p: Vector3 = z.global_position + Vector3(0, z.center_height(), 0)
+		if count < 4 and not hits.has(z) and p.distance_to(from) < 3.5:
+			hits[z] = [dmg * 0.6, false, (p - from).normalized()]
+			game.tracer(from, p, Color(0.3, 1.0, 0.4), 0.02)
+			count += 1
+
+func raycast(from: Vector3, dir: Vector3, dist: float, mask := Defs.L_WORLD | Defs.L_PROP | Defs.L_HITBOX) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * dist, mask)
+	q.collide_with_areas = true
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+func melee() -> void:
+	if _melee > 0:
+		return
+	_drop_held()
+	_reloading = 0.0
+	_melee = 0.65
+	_melee_hit = 0.24
+	_equip("wrench")
+	_play("fire", 1.15)
+	Sfx.play("swing")
+
+func _melee_strike() -> void:
+	var best: Zombie = null
+	var best_d := 2.3
+	var fwd := -camera.global_transform.basis.z
+	for z in get_tree().get_nodes_in_group("zombies"):
+		var to: Vector3 = z.global_position + Vector3(0, z.center_height(), 0) - camera.global_position
+		var flat := Vector2(to.x, to.z)
+		if flat.length() < best_d and flat.normalized().dot(Vector2(fwd.x, fwd.z).normalized()) > 0.65:
+			best = z
+			best_d = flat.length()
+	if best:
+		game.blood(best.global_position + Vector3(0, best.center_height() + 0.3, 0), true)
+		best.damage(150.0, "melee", false, fwd)
+		game.hud.hitmarker(best.dead)
+		Sfx.play("headshot")
+
+# ------------------------------------------------------------------ mag-tether
+func aimed_prop(max_dist := 14.0) -> PhysProp:
+	var fwd := -camera.global_transform.basis.z
+	var best: PhysProp = null
+	var best_score := 0.965
+	for p in get_tree().get_nodes_in_group("props"):
+		if p.exploded:
+			continue
+		var to: Vector3 = p.global_position - camera.global_position
+		var d := to.length()
+		if d > max_dist:
+			continue
+		var score := to.normalized().dot(fwd) + (0.03 if d < 3.0 else 0.0)
+		if score > best_score and raycast(camera.global_position, to.normalized(), d, Defs.L_WORLD).is_empty():
+			best = p
+			best_score = score
+	return best
+
+func _tether(delta: float) -> void:
+	if held:
+		if held.exploded:
+			_drop_held()
+			return
+		var target: Vector3 = camera.global_transform * Vector3(0.12, -0.28, -1.7)
+		target.y = maxf(target.y, 0.35)
+		held.linear_velocity = (target - held.global_position) * 14.0
+		held.angular_velocity = held.angular_velocity.lerp(Vector3.ZERO, minf(1.0, delta * 8))
+		if Input.is_action_just_pressed("fire") and _cool <= 0:
+			var p := held
+			_drop_held()
+			var fwd := -camera.global_transform.basis.z
+			var aim := raycast(camera.global_position, fwd, 60.0)
+			var point: Vector3 = aim.position if aim else camera.global_position + fwd * 30.0
+			p.launch((point - p.global_position).normalized() * 25.0)
+			_play("fire")
+			_cool = 0.45
+			Sfx.play("launch")
+			_flash_t = 0.08
+			_flash.light_color = Color(0.3, 0.8, 1.0)
+		elif Input.is_action_just_pressed("aim"):
+			_drop_held()
+			_play("raise")
+		return
+	if _cool > 0:
+		return
+	if Input.is_action_pressed("aim"):
+		var p := aimed_prop()
+		if p:
+			held = p
+			p.grab()
+			_play("hold")
+			_hum.play()
+			Sfx.play("grab")
+			_cool = 0.25
+	elif Input.is_action_just_pressed("fire"):
+		# empty-handed punt: shove whatever is right in front of you
+		_play("fire")
+		_cool = 0.7
+		Sfx.play("launch", -6.0, 1.4)
+		var fwd := -camera.global_transform.basis.z
+		var p := aimed_prop(4.0)
+		if p:
+			p.launch(fwd * 18.0)
+		for z in get_tree().get_nodes_in_group("zombies"):
+			var to: Vector3 = z.global_position - global_position
+			if to.length() < 3.0 and to.normalized().dot(Vector3(fwd.x, 0, fwd.z).normalized()) > 0.6:
+				if z.state == "chase" and z.kind != "brute":
+					var push := Vector3(fwd.x, 0, fwd.z).normalized()
+					z.move_and_collide(push * 1.6)
+				z.damage(40.0, "tether", false, fwd)
+
+func _drop_held() -> void:
+	if held:
+		held.release()
+		held = null
+	if _hum:
+		_hum.stop()
+
+# ------------------------------------------------------------------ interaction
+func _interact() -> void:
+	var best: Interactable = null
+	var best_d := 99.0
+	var fwd := Basis(Vector3.UP, yaw) * Vector3.FORWARD
+	for it in get_tree().get_nodes_in_group("interact"):
+		var to: Vector3 = it.focus_point() - global_position
+		to.y = 0
+		var d := to.length()
+		if d < it.reach and d < best_d and (d < 0.9 or to.normalized().dot(fwd) > 0.45) and it.prompt(self) != "":
+			best = it
+			best_d = d
+	game.hud.set_prompt(best.prompt(self) if best else "")
+	if best:
+		if Input.is_action_just_pressed("use") or (best.hold and Input.is_action_pressed("use")):
+			best.use(self)

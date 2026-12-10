@@ -1,0 +1,287 @@
+extends Node3D
+## Game flow: rounds, spawning, power-ups, effects, menus.
+
+var world: Node3D
+var level: Level
+var player: Player
+var hud: HUD
+var round_num := 0
+var running := false
+var over := false
+var power := false
+var instakill := 0.0
+var double_points := 0.0
+var repair_budget := 80
+var kills := 0
+var headshots := 0
+
+var _to_spawn := 0
+var _brutes := 0
+var _spawn_t := 0.0
+var _break_t := 0.0
+var _drops := 0
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	randomize()
+	_input_map()
+	AudioServer.set_bus_volume_db(0, linear_to_db(0.8))
+	world = Node3D.new()
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(world)
+	level = Level.new()
+	level.game = self
+	world.add_child(level)
+	level.build()
+	player = Player.new()
+	player.game = self
+	world.add_child(player)
+	player.position = Vector3(0, 0.05, 15)
+	hud = HUD.new()
+	hud.game = self
+	add_child(hud)
+	var amb := AudioStreamPlayer.new()
+	amb.stream = Sfx.stream("ambience")
+	amb.volume_db = -9
+	add_child(amb)
+	amb.finished.connect(amb.play)
+	amb.play()
+	hud.show_menu("DEAD SHIFT", "The occupation is over. What it left behind is not.\n\n" + HUD.CONTROLS, "Clock in")
+	get_tree().paused = true
+	for a in OS.get_cmdline_user_args():
+		if a == "--bot" or a == "--shots":
+			var bot = load("res://tools/bot.gd").new()
+			bot.game = self
+			bot.shots = a == "--shots"
+			add_child(bot)
+
+func _input_map() -> void:
+	var keys := {"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "sprint": [KEY_SHIFT],
+		"jump": [KEY_SPACE], "reload": [KEY_R], "use": [KEY_E], "melee": [KEY_V], "flashlight": [KEY_F],
+		"slot1": [KEY_1], "slot2": [KEY_2], "tether": [KEY_Q, KEY_3], "pause": [KEY_ESCAPE]}
+	for a in ["fire", "aim", "next_weapon", "prev_weapon"] + keys.keys():
+		if not InputMap.has_action(a):
+			InputMap.add_action(a)
+		InputMap.action_erase_events(a)
+	for a in keys:
+		for k in keys[a]:
+			var e := InputEventKey.new()
+			e.physical_keycode = k
+			InputMap.action_add_event(a, e)
+	for pair in [["fire", MOUSE_BUTTON_LEFT], ["aim", MOUSE_BUTTON_RIGHT], ["next_weapon", MOUSE_BUTTON_WHEEL_DOWN], ["prev_weapon", MOUSE_BUTTON_WHEEL_UP]]:
+		var e := InputEventMouseButton.new()
+		e.button_index = pair[1]
+		InputMap.action_add_event(pair[0], e)
+
+func menu_button() -> void:
+	if over:
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+		return
+	hud.hide_menu()
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not running:
+		running = true
+		_break_t = 3.0
+
+func pause() -> void:
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.show_menu("PAUSED", HUD.CONTROLS, "Resume")
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") and running and not over:
+		if get_tree().paused:
+			menu_button()
+		else:
+			pause()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and running and not over and not get_tree().paused:
+		if not ("--bot" in OS.get_cmdline_user_args()):
+			pause()
+
+func game_over() -> void:
+	over = true
+	await get_tree().create_timer(2.2).timeout
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.show_menu("SHIFT OVER", "You survived %d round%s.\nKills: %d    Headshots: %d" % [round_num, "" if round_num == 1 else "s", kills, headshots], "Try again")
+
+# ------------------------------------------------------------------ rounds
+func alive() -> Array:
+	return get_tree().get_nodes_in_group("zombies")
+
+func remaining() -> int:
+	return _to_spawn + _brutes + alive().size()
+
+func start_round() -> void:
+	round_num += 1
+	_to_spawn = Defs.zombie_count(round_num)
+	_brutes = round_num / 5 if round_num % 5 == 0 else 0
+	_spawn_t = 2.0
+	_drops = 0
+	repair_budget = 80
+	Sfx.play("round_start")
+	hud.banner("ROUND %d" % round_num, Color(0.85, 0.15, 0.08), 3.5)
+
+func _process(delta: float) -> void:
+	if get_tree().paused or not running or over:
+		return
+	instakill = maxf(0, instakill - delta)
+	double_points = maxf(0, double_points - delta)
+	if _break_t > 0:
+		_break_t -= delta
+		if _break_t <= 0:
+			start_round()
+		return
+	if remaining() == 0:
+		_break_t = 7.0
+		Sfx.play("round_end")
+		return
+	_spawn_t -= delta
+	if _spawn_t <= 0 and alive().size() < mini(8 + round_num * 2, 22):
+		_spawn_t = maxf(0.5, 2.4 - round_num * 0.16)
+		if _brutes > 0 and _to_spawn <= Defs.zombie_count(round_num) / 2:
+			_brutes -= 1
+			spawn("brute")
+		elif _to_spawn > 0:
+			_to_spawn -= 1
+			spawn("infected")
+
+func spawn(kind: String, window: Barrier = null) -> Zombie:
+	if window == null:
+		var open := level.open_zones()
+		var choices := level.windows.filter(func(w): return open.has(w.zone))
+		choices.sort_custom(func(a, b): return a.center.distance_to(player.global_position) < b.center.distance_to(player.global_position))
+		window = choices.slice(0, 4).pick_random()
+	var z := Zombie.new()
+	z.setup(self, kind, round_num, window)
+	z.position = window.spawn_point()
+	world.add_child(z)
+	return z
+
+func zombie_died(z: Zombie, source: String, headshot: bool) -> void:
+	kills += 1
+	if headshot:
+		headshots += 1
+	if source == "nuke":
+		return
+	var inside := z.state == "chase"
+	var pos := z.global_position
+	# a body kill sometimes leaves the parasite alive
+	if z.kind == "infected" and inside and not headshot and source in ["bullet", "melee"] and round_num >= 2 and randf() < 0.16:
+		var m := Zombie.new()
+		m.setup(self, "mite", round_num, null)
+		m.position = pos + Vector3(0, 0.1, 0)
+		world.add_child.call_deferred(m)
+	var chance := 1.0 if z.kind == "brute" else 0.04
+	if z.kind != "mite" and _drops < 4 and randf() < chance:
+		_drops += 1
+		var spot := pos
+		if not inside and z.barrier:
+			spot = z.barrier.inside_point()
+		drop(Pickup.KINDS.keys().pick_random(), spot)
+
+func drop(kind: String, pos: Vector3) -> void:
+	var p := Pickup.new()
+	p.setup(self, kind, Vector3(pos.x, 0, pos.z))
+	world.add_child.call_deferred(p)
+
+func award(n: int) -> void:
+	player.earn(n * (2 if double_points > 0 else 1))
+
+func collect(kind: String) -> void:
+	Sfx.play("powerup")
+	hud.banner(Pickup.KINDS[kind][0], Pickup.KINDS[kind][1])
+	match kind:
+		"ammo": player.max_ammo()
+		"instakill": instakill = 25.0
+		"double": double_points = 30.0
+		"nuke":
+			for z in alive():
+				z.damage(1e9, "nuke", false, Vector3.ZERO)
+			award(400)
+			Sfx.play("explode", -4.0, 1.5)
+
+# ------------------------------------------------------------------ effects
+func explosion(pos: Vector3, radius: float, dmg: float, hurts_player := true) -> void:
+	Sfx.play_at("explode", pos, 8.0)
+	for z in alive():
+		var d: float = (z.global_position + Vector3(0, 0.8, 0)).distance_to(pos)
+		if d < radius:
+			z.damage(dmg * (1.0 - d / radius * 0.5), "blast", false, (z.global_position - pos).normalized())
+	if hurts_player:
+		var d := (player.global_position + Vector3(0, 0.8, 0)).distance_to(pos)
+		if d < radius * 0.8:
+			player.hurt(55.0 * (1.0 - d / radius), pos)
+	for p in get_tree().get_nodes_in_group("props"):
+		var to: Vector3 = p.global_position - pos
+		if to.length() < radius and not p.exploded and to.length() > 0.05:
+			p.apply_central_impulse((to.normalized() + Vector3(0, 0.5, 0)) * 90.0)
+			if p.kind == "barrel":
+				get_tree().create_timer(0.18, false).timeout.connect(p.explode)
+	_burst(pos, Color(1.0, 0.5, 0.1), 60, 9.0, 0.22, 0.7, true)
+	_burst(pos, Color(0.12, 0.1, 0.1), 30, 4.0, 0.4, 1.4, false)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.55, 0.2)
+	l.omni_range = 14
+	l.light_energy = 8
+	world.add_child(l)
+	l.global_position = pos + Vector3(0, 0.6, 0)
+	var tw := l.create_tween()
+	tw.tween_property(l, "light_energy", 0.0, 0.5)
+	tw.tween_callback(l.queue_free)
+
+func _burst(pos: Vector3, color: Color, amount: int, speed: float, size: float, life: float, glow: bool) -> void:
+	var p := CPUParticles3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE * size
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	if glow:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material = m
+	p.mesh = mesh
+	p.amount = amount
+	p.lifetime = life
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.initial_velocity_min = speed * 0.3
+	p.initial_velocity_max = speed
+	p.gravity = Vector3(0, -9, 0)
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 1))
+	curve.add_point(Vector2(1, 0))
+	p.scale_amount_curve = curve
+	world.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	get_tree().create_timer(life + 0.2, false).timeout.connect(p.queue_free)
+
+func blood(pos: Vector3, big: bool) -> void:
+	_burst(pos, Color(0.32, 0.02, 0.01), 14 if big else 7, 3.0 if big else 2.0, 0.05, 0.45, false)
+
+func spark(pos: Vector3) -> void:
+	_burst(pos, Color(1.0, 0.75, 0.35), 5, 2.5, 0.025, 0.25, true)
+
+func tracer(from: Vector3, to: Vector3, color: Color, width: float) -> void:
+	var length := from.distance_to(to)
+	if length < 0.8:
+		return
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(width, width, length)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = color
+	mesh.material = m
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(mi)
+	var up := Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT
+	mi.look_at_from_position((from + to) / 2.0, to, up)
+	get_tree().create_timer(0.05, false).timeout.connect(mi.queue_free)

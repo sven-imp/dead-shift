@@ -1,0 +1,48 @@
+# DEAD SHIFT
+
+Round-based zombie survival in an abandoned occupied city, with a physics
+gravity tool. Original models, sounds and names, inspired by the feel of
+Half-Life 2 and Call of Duty Zombies.
+
+## Play
+1. Install Godot 4.4 or newer (standard build): https://godotengine.org/download
+2. Unzip, open Godot, choose **Import**, pick `project.godot`.
+3. Press **F5**. (The first open takes a few seconds to import assets.)
+
+## Controls
+| Key | Action |
+|---|---|
+| WASD / Shift / Space | move / sprint / jump |
+| Left click / R | shoot / reload |
+| V | wrench melee |
+| 1, 2, mouse wheel | switch guns |
+| Q or 3 | mag-tether (right click grab, left click hurl) |
+| E | buy / use; hold to repair windows |
+| F / Esc | flashlight / pause |
+
+## How it works
+- Survive rounds. Hits and kills earn points.
+- Spend points on doors, wall guns (Shotgun 750, SMG 1200), the salvage crate
+  (950, only source of the Arc Rifle), perks and the Overcharger (5000).
+- Start the generator in the Workshop to power Plated Vest, Quick Hands and the
+  Overcharger. Second Wind (start room) needs no power.
+- Sawblades cut through lines of infected; barrels explode (shoot or throw them).
+- Aim for the head: body kills can release the parasite, which then hunts you.
+- An armoured brute arrives every 5th round.
+- Drops: Max Ammo, Instant Kill, Double Points, Purge.
+
+## Editing
+| Path | Contents |
+|---|---|
+| `scripts/defs.gd` | weapon, perk and zombie tuning |
+| `scripts/level.gd` | map layout |
+| `blender/*.blend` | editable models, rigs and animations |
+| `models/*.glb` | what the game loads |
+| `tools/make_models.py` | rebuilds all models and animations in Blender |
+| `tools/make_assets.py` | rebuilds textures and sounds |
+
+`blender --background --python tools/make_models.py` regenerates the models.
+This **overwrites** `blender/` and `models/`, so if you edit a .blend by hand,
+export it to `models/` as glTF (animation mode: NLA tracks) and do not rerun the script.
+
+Self-test: `godot --headless --fixed-fps 60 --path . -- --bot`

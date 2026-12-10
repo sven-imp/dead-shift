@@ -1,0 +1,653 @@
+"""Builds every model and animation for Dead Shift in Blender.
+Run:  blender --background --python tools/make_models.py
+  or: python tools/make_models.py        (with the 'bpy' pip module)
+Writes editable .blend files to blender/ and game-ready .glb files to models/.
+Axes (Blender): Z up. Characters face -Y. Weapon barrels point +Y.
+"""
+import bpy, bmesh, math, os, random
+from mathutils import Vector, Matrix, Euler, Quaternion
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FPS = 30
+
+# ---------------------------------------------------------------- materials
+def mat(name, color, rough=0.85, metal=0.0, emit=0.0):
+    m = bpy.data.materials.get(name)
+    if m: return m
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes.get("Principled BSDF")
+    b.inputs["Base Color"].default_value = (*color, 1)
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
+    if emit > 0:
+        b.inputs["Emission Color"].default_value = (*color, 1)
+        b.inputs["Emission Strength"].default_value = emit
+    return m
+
+def M(key):
+    table = {
+        "skin": ((0.30, 0.34, 0.24), .8, 0, 0), "skin_dark": ((0.14, 0.13, 0.09), .8, 0, 0),
+        "shirt": ((0.07, 0.12, 0.19), .95, 0, 0), "pants": ((0.055, 0.075, 0.10), .95, 0, 0),
+        "boot": ((0.025, 0.02, 0.018), .7, 0, 0), "blood": ((0.12, 0.006, 0.004), .35, 0, 0),
+        "bone": ((0.55, 0.48, 0.33), .6, 0, 0), "growth": ((0.35, 0.09, 0.03), .55, 0, 0),
+        "glow": ((1.0, 0.38, 0.04), .4, 0, 3.0), "eye": ((1.0, 0.75, 0.2), .3, 0, 4.0),
+        "steel": ((0.22, 0.23, 0.25), .38, .9, 0), "gunmetal": ((0.045, 0.05, 0.058), .42, .8, 0),
+        "polymer": ((0.018, 0.019, 0.021), .6, .1, 0), "wood": ((0.16, 0.07, 0.025), .6, 0, 0),
+        "wood_pale": ((0.34, 0.22, 0.10), .8, 0, 0), "rust": ((0.22, 0.07, 0.025), .8, .4, 0),
+        "red": ((0.38, 0.025, 0.015), .55, .3, 0), "yellow": ((0.75, 0.46, 0.02), .55, .2, 0),
+        "olive": ((0.09, 0.115, 0.04), .65, .3, 0), "teal": ((0.02, 0.17, 0.18), .5, .4, 0),
+        "glove": ((0.035, 0.03, 0.024), .8, 0, 0), "sleeve": ((0.10, 0.085, 0.05), .95, 0, 0),
+        "orange": ((0.8, 0.24, 0.015), .45, .4, 0), "cyan": ((0.05, 0.75, 1.0), .3, 0, 4.0),
+        "arc": ((0.25, 1.0, 0.35), .3, 0, 3.5), "white": ((0.55, 0.55, 0.52), .6, 0, 0),
+        "glass": ((0.015, 0.03, 0.04), .08, .6, 0), "tyre": ((0.012, 0.012, 0.012), .9, 0, 0),
+        "carpaint": ((0.055, 0.10, 0.095), .45, .55, 0), "stone": ((0.045, 0.055, 0.07), .5, .7, 0),
+    }
+    c, r, me, e = table[key]
+    return mat(key, c, r, me, e)
+
+# ---------------------------------------------------------------- mesh builder
+class Mesh:
+    def __init__(self):
+        self.v, self.f, self.fm, self.vb, self.smooth, self.mats = [], [], [], [], [], []
+
+    def _add(self, verts, faces, m, bone, smooth):
+        base = len(self.v)
+        if m not in self.mats: self.mats.append(m)
+        self.v += [tuple(p) for p in verts]
+        self.vb += [bone] * len(verts)
+        for face in faces:
+            self.f.append([base + i for i in face])
+            self.fm.append(self.mats.index(m))
+            self.smooth.append(smooth)
+
+    def box(self, c, s, m, bone="root", rot=(0, 0, 0), bevel=0.0, taper=1.0):
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1.0)
+        for v in bm.verts:
+            k = taper if v.co.z > 0 else 1.0
+            v.co = Vector((v.co.x * s[0] * k, v.co.y * s[1] * k, v.co.z * s[2]))
+        if bevel > 0:
+            bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=1, affect='EDGES')
+        mtx = Matrix.Translation(c) @ Euler([math.radians(a) for a in rot]).to_matrix().to_4x4()
+        bm.verts.ensure_lookup_table(); bm.verts.index_update()
+        self._add([mtx @ v.co for v in bm.verts], [[v.index for v in f.verts] for f in bm.faces], M(m), bone, False)
+        bm.free()
+
+    def tube(self, p0, p1, r0, r1, m, bone="root", sides=10, caps="round", smooth=True, jitter=0.0):
+        p0, p1 = Vector(p0), Vector(p1)
+        d = (p1 - p0); L = d.length; d.normalize()
+        a = d.orthogonal().normalized(); b = d.cross(a)
+        if caps == "round":
+            prof = [(-0.55 * r0, r0 * 0.55), (-0.3 * r0, r0 * 0.85), (0, r0), (L * .33, r0 * .67 + r1 * .33),
+                    (L * .66, r0 * .34 + r1 * .66), (L, r1), (L + 0.3 * r1, r1 * .85), (L + 0.55 * r1, r1 * .55)]
+        else:
+            prof = [(0, r0), (L, r1)]
+        verts, faces = [], []
+        for t, r in prof:
+            for i in range(sides):
+                ang = 2 * math.pi * i / sides
+                rr = r * (1 + random.uniform(-jitter, jitter))
+                verts.append(p0 + d * t + (a * math.cos(ang) + b * math.sin(ang)) * rr)
+        for k in range(len(prof) - 1):
+            for i in range(sides):
+                j = (i + 1) % sides
+                faces.append([k * sides + i, k * sides + j, (k + 1) * sides + j, (k + 1) * sides + i])
+        faces.append(list(range(sides))[::-1])
+        faces.append([(len(prof) - 1) * sides + i for i in range(sides)])
+        self._add(verts, faces, M(m), bone, smooth)
+
+    def cyl(self, p0, p1, r, m, bone="root", sides=12, r1=None):
+        self.tube(p0, p1, r, r if r1 is None else r1, m, bone, sides, "flat", False)
+
+    def ball(self, c, r, m, bone="root", scale=(1, 1, 1), sub=2, jitter=0.0, smooth=True):
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r)
+        bm.verts.index_update()
+        verts = []
+        for v in bm.verts:
+            k = 1 + random.uniform(-jitter, jitter)
+            verts.append(Vector(c) + Vector((v.co.x * scale[0], v.co.y * scale[1], v.co.z * scale[2])) * k)
+        self._add(verts, [[v.index for v in f.verts] for f in bm.faces], M(m), bone, smooth)
+        bm.free()
+
+    def make(self, name):
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(self.v, [], self.f)
+        for m in self.mats: me.materials.append(m)
+        for p, mi, s in zip(me.polygons, self.fm, self.smooth):
+            p.material_index = mi
+            p.use_smooth = s
+        bm = bmesh.new(); bm.from_mesh(me)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(me); bm.free()
+        ob = bpy.data.objects.new(name, me)
+        bpy.context.collection.objects.link(ob)
+        return ob
+
+# ---------------------------------------------------------------- rig + animation
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.context.scene.render.fps = FPS
+
+def rig(name, mesh, bones):
+    """bones: list of (name, head, tail, parent)"""
+    arm = bpy.data.armatures.new(name + "_rig")
+    ob = bpy.data.objects.new(name + "_rig", arm)
+    bpy.context.collection.objects.link(ob)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode='EDIT')
+    for bn, head, tail, parent in bones:
+        eb = arm.edit_bones.new(bn)
+        eb.head, eb.tail = head, tail
+        if parent: eb.parent = arm.edit_bones[parent]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    me = mesh.make(name)
+    me.parent = ob
+    groups = {b[0]: me.vertex_groups.new(name=b[0]) for b in bones}
+    for i, bn in enumerate(mesh.vb):
+        groups[bn].add([i], 1.0, 'REPLACE')
+    mod = me.modifiers.new("Armature", 'ARMATURE')
+    mod.object = ob
+    return ob
+
+def action(arm, name, keys):
+    """keys: {bone: [(frame, (rx,ry,rz) degrees, (x,y,z) offset), ...]} in armature axes."""
+    if not arm.animation_data: arm.animation_data_create()
+    act = bpy.data.actions.new(name)
+    arm.animation_data.action = act
+    for pb in arm.pose.bones:
+        pb.rotation_mode = 'QUATERNION'
+        rest = pb.bone.matrix_local.to_quaternion()
+        inv = rest.inverted()
+        seq = keys.get(pb.name, [(1, (0, 0, 0), (0, 0, 0))])
+        prev = None
+        for k in seq:
+            frame, rot = k[0], k[1]
+            loc = k[2] if len(k) > 2 else (0, 0, 0)
+            q = inv @ Euler([math.radians(a) for a in rot], 'XYZ').to_quaternion() @ rest
+            if prev is not None: q.make_compatible(prev)
+            prev = q
+            pb.rotation_quaternion = q
+            pb.location = inv @ Vector(loc)
+            pb.keyframe_insert('rotation_quaternion', frame=frame)
+            pb.keyframe_insert('location', frame=frame)
+    track = arm.animation_data.nla_tracks.new()
+    track.name = name
+    track.strips.new(name, 1, act)
+    arm.animation_data.action = None
+    for pb in arm.pose.bones:
+        pb.rotation_quaternion = (1, 0, 0, 0); pb.location = (0, 0, 0)
+
+def save(name):
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "blender", name + ".blend"), compress=True)
+    bpy.ops.export_scene.gltf(filepath=os.path.join(ROOT, "models", name + ".glb"),
+                              export_format='GLB', export_yup=True,
+                              export_animation_mode='NLA_TRACKS', export_force_sampling=True)
+    print("built", name)
+
+def static(name, mesh):
+    mesh.make(name); save(name)
+
+# ---------------------------------------------------------------- infected
+def humanoid_bones(w=1.0):
+    b = [("root", (0, 0, 0), (0, .2, 0), None),
+         ("hips", (0, 0, 0.95), (0, 0, 1.10), "root"),
+         ("spine", (0, 0, 1.10), (0, 0, 1.32), "hips"),
+         ("chest", (0, 0, 1.32), (0, 0, 1.55), "spine"),
+         ("head", (0, 0, 1.58), (0, 0, 1.82), "chest")]
+    for s, x in (("L", 1), ("R", -1)):
+        b += [("upperarm." + s, (x * .23 * w, 0, 1.48), (x * .27 * w, 0, 1.18), "chest"),
+              ("forearm." + s, (x * .27 * w, 0, 1.18), (x * .29 * w, -.02, 0.88), "upperarm." + s),
+              ("thigh." + s, (x * .11 * w, 0, 0.95), (x * .12 * w, -.01, 0.52), "hips"),
+              ("shin." + s, (x * .12 * w, -.01, 0.52), (x * .12 * w, 0, 0.08), "thigh." + s)]
+    return b
+
+def humanoid_anims(arm, heavy=False):
+    k = 0.65 if heavy else 1.0
+    def cyc(n, amp_leg, knee, lean, arm_base, arm_sw, bob, name):
+        keys = {}
+        def add(bone, f, r, l=(0, 0, 0)): keys.setdefault(bone, []).append((f, r, l))
+        for i in range(9):
+            t = i / 8.0; f = 1 + t * n
+            s = math.sin(2 * math.pi * t); c = math.cos(2 * math.pi * t)
+            add("thigh.L", f, (-amp_leg * s - 5, 0, 0)); add("thigh.R", f, (amp_leg * s * .75 - 5, 0, 0))
+            add("shin.L", f, (max(0, c) * knee + 8, 0, 0)); add("shin.R", f, (max(0, -c) * knee * .7 + 12, 0, 0))
+            add("hips", f, (0, s * 4, s * 6), (s * .02, 0, abs(c) * bob - bob - .02))
+            add("spine", f, (lean, -s * 4, -s * 5)); add("chest", f, (lean * .6, 0, -s * 4))
+            add("head", f, (-lean * .8, 12 + s * 7, c * 5))
+            add("upperarm.L", f, (arm_base + arm_sw * s, 0, -6)); add("upperarm.R", f, (arm_base * .75 - arm_sw * s, 0, 8))
+            add("forearm.L", f, (-18 - 8 * c, 0, 0)); add("forearm.R", f, (-35 + 8 * s, 0, 0))
+        action(arm, name, keys)
+    cyc(36, 24 * k, 40, 12, -62 * k, 8, .035, "walk")
+    cyc(20, 48 * k, 80, 24, -35, 55, .09, "run")
+    idle = {"spine": [(1, (8, 0, 0)), (30, (12, 3, 4)), (60, (8, 0, 0))],
+            "head": [(1, (-5, 12, 0)), (20, (0, 18, 8)), (40, (-8, 6, -6)), (60, (-5, 12, 0))],
+            "upperarm.L": [(1, (-18, 0, -6)), (30, (-26, 0, -6)), (60, (-18, 0, -6))],
+            "upperarm.R": [(1, (-10, 0, 8)), (30, (-5, 0, 8)), (60, (-10, 0, 8))]}
+    action(arm, "idle", idle)
+    atk = {"spine": [(1, (10, 0, 0)), (8, (-10, 0, -18)), (14, (32, 0, 20)), (24, (10, 0, 0))],
+           "upperarm.L": [(1, (-60, 0, 0)), (8, (-140, 0, -25)), (14, (-55, 0, 18)), (24, (-60, 0, 0))],
+           "upperarm.R": [(1, (-50, 0, 0)), (8, (-130, 0, 30)), (14, (-45, 0, -20)), (24, (-50, 0, 0))],
+           "forearm.L": [(1, (-20, 0, 0)), (8, (-55, 0, 0)), (14, (-8, 0, 0)), (24, (-20, 0, 0))],
+           "forearm.R": [(1, (-25, 0, 0)), (8, (-60, 0, 0)), (14, (-8, 0, 0)), (24, (-25, 0, 0))],
+           "head": [(1, (0, 10, 0)), (14, (-22, 0, 0)), (24, (0, 10, 0))]}
+    action(arm, "attack", atk)
+    death = {"hips": [(1, (0, 0, 0)), (8, (-18, 0, 6), (0, .08, -.15)), (22, (-86, 0, 10), (0, .38, -.80)),
+                      (26, (-80, 0, 10), (0, .40, -.76)), (30, (-88, 0, 10), (0, .40, -.82))],
+             "spine": [(1, (0, 0, 0)), (8, (-25, 0, 0)), (22, (-4, 0, 8)), (30, (0, 0, 8))],
+             "head": [(1, (0, 0, 0)), (8, (-35, 0, 15)), (22, (-10, 0, 30)), (30, (8, 0, 35))],
+             "upperarm.L": [(1, (-50, 0, 0)), (10, (-120, -20, 0)), (30, (-155, -45, 0))],
+             "upperarm.R": [(1, (-40, 0, 0)), (10, (-90, 30, 0)), (30, (-30, 70, 0))],
+             "thigh.L": [(1, (0, 0, 0)), (8, (-35, 0, 0)), (30, (-12, -8, 0))],
+             "shin.L": [(1, (0, 0, 0)), (8, (60, 0, 0)), (30, (25, 0, 0))],
+             "thigh.R": [(1, (0, 0, 0)), (30, (6, 8, 0))]}
+    action(arm, "death", death)
+    climb = {"hips": [(1, (10, 0, 0)), (10, (35, 0, 0), (0, 0, .35)), (22, (40, 0, 0), (0, -.1, .45)), (33, (0, 0, 0))],
+             "thigh.L": [(1, (0, 0, 0)), (10, (-100, 0, 0)), (22, (-50, 0, 0)), (33, (0, 0, 0))],
+             "shin.L": [(1, (0, 0, 0)), (10, (95, 0, 0)), (33, (0, 0, 0))],
+             "thigh.R": [(1, (0, 0, 0)), (10, (20, 0, 0)), (22, (-95, 0, 0)), (33, (0, 0, 0))],
+             "shin.R": [(1, (0, 0, 0)), (22, (100, 0, 0)), (33, (0, 0, 0))],
+             "upperarm.L": [(1, (-90, 0, 0)), (10, (-65, 0, -20)), (33, (-60, 0, 0))],
+             "upperarm.R": [(1, (-90, 0, 0)), (10, (-65, 0, 20)), (33, (-50, 0, 0))]}
+    action(arm, "climb", climb)
+
+def build_infected(name, heavy=False):
+    reset(); random.seed(7 if not heavy else 11)
+    m = Mesh(); w = 1.45 if heavy else 1.0; g = 1.5 if heavy else 1.0
+    # torso
+    m.tube((0, 0, .93), (0, 0, 1.10), .145 * g, .125 * g, "pants", "hips", 12)
+    m.tube((0, 0, 1.12), (0, -.01, 1.30), .125 * g, .15 * g, "shirt", "spine", 12, jitter=.06)
+    m.tube((0, -.01, 1.34), (0, 0, 1.47), .17 * g, .175 * g, "shirt", "chest", 12, jitter=.04)
+    for x in (1, -1):
+        m.ball((x * .15 * w, 0, 1.46), .09 * g, "shirt", "chest")
+    m.box((0, 0, .99), (.31 * g, .24 * g, .055), "boot", "hips", bevel=.01)
+    # ripped chest wound with ribs
+    m.ball((.05, -.15 * g, 1.32), .07 * g, "blood", "chest", (1, .45, 1.4), jitter=.2)
+    for i in range(3):
+        m.tube((.0, -.18 * g, 1.27 + i * .045), (.11, -.165 * g, 1.285 + i * .045), .009, .007, "bone", "chest", 6)
+    # neck + head
+    m.tube((0, 0, 1.52), (0, -.015, 1.62), .062 * g, .055 * g, "skin", "chest", 10)
+    m.ball((0, -.02, 1.70), .115, "skin", "head", (.95, 1.0, 1.12), 3, .035)
+    m.box((0, -.105, 1.625), (.10, .06, .045), "skin_dark", "head", rot=(18, 0, 0), bevel=.012)
+    m.box((0, -.122, 1.652), (.072, .02, .022), "blood", "head")
+    for i in range(5):
+        m.box((-.028 + i * .014, -.133, 1.66 - (i % 2) * .006), (.008, .008, .018), "bone", "head")
+    for x in (.04, -.04):
+        m.ball((x, -.115, 1.722), .026, "skin_dark", "head", (1, .6, .8))
+        m.ball((x, -.132, 1.722), .012, "eye", "head")
+    m.box((0, -.115, 1.752), (.15, .035, .022), "skin", "head", rot=(-12, 0, 0), bevel=.008)
+    m.tube((0, -.12, 1.715), (0, -.14, 1.68), .012, .018, "skin", "head", 8)
+    # parasitic growth: the original "bloom" that drives the infected
+    for c, r in [((.07, .03, 1.79), .062), ((.02, .08, 1.76), .048), ((.12, .01, 1.72), .04),
+                 ((.19 * w, .03, 1.52), .085 * g), ((.13 * w, .09, 1.45), .065 * g), ((.25 * w, .02, 1.45), .05 * g)]:
+        bone = "head" if c[2] > 1.6 else "chest"
+        m.ball(c, r, "growth", bone, jitter=.22)
+        m.ball((c[0] + r * .5, c[1] - r * .1, c[2] + r * .65), r * .34, "glow", bone)
+    for i in range(4):
+        a = (.17 * w + i * .025, .03, 1.57)
+        m.tube(a, (a[0] + .06 + i * .02, a[1] + .05 * (i - 1.5), a[2] + .16 - i * .02), .014 * g, .002, "growth", "chest", 6)
+    # limbs
+    for s, x in (("L", 1), ("R", -1)):
+        sh = (x * .23 * w, 0, 1.46); el = (x * .27 * w, 0, 1.18); wr = (x * .29 * w, -.02, .90)
+        m.tube(sh, el, .062 * g, .047 * g, "shirt" if s == "L" else "skin", "upperarm." + s, 10, jitter=.05)
+        m.tube(el, wr, .046 * g, .032 * g, "skin", "forearm." + s, 10, jitter=.08)
+        m.box((x * .292 * w, -.025, .845), (.04 * g, .085 * g, .10), "skin_dark", "forearm." + s, bevel=.012)
+        for i in range(3):
+            fy = -.06 + i * .033
+            m.tube((x * .292 * w, fy * g, .80), (x * .29 * w, (fy - .035) * g, .715), .013 * g, .003, "skin_dark", "forearm." + s, 6)
+        hip = (x * .11 * w, 0, .93); kn = (x * .12 * w, -.01, .52); an = (x * .12 * w, 0, .12)
+        m.tube(hip, kn, .09 * g, .065 * g, "pants", "thigh." + s, 10, jitter=.05)
+        m.tube(kn, an, .064 * g, .048 * g, "pants", "shin." + s, 10, jitter=.05)
+        m.box((x * .12 * w, -.045, .055), (.12 * g, .25 * g, .11), "boot", "shin." + s, bevel=.03)
+    m.ball((-.27 * w, -.03, 1.20), .045 * g, "blood", "upperarm.R", jitter=.3)
+    if heavy:  # scavenged riot armour
+        m.box((0, -.25, 1.32), (.40, .07, .36), "gunmetal", "chest", bevel=.025)
+        m.box((0, -.29, 1.36), (.20, .03, .06), "yellow", "chest")
+        m.box((-.34, 0, 1.54), (.24, .28, .10), "rust", "chest", rot=(0, -20, 0), bevel=.025)
+        m.box((0, -.16, 1.80), (.22, .03, .07), "gunmetal", "head", bevel=.01)
+        for s, x in (("L", 1), ("R", -1)):
+            m.box((x * .17, -.13, .35), (.15, .06, .26), "gunmetal", "shin." + s, bevel=.015)
+    a = rig(name, m, humanoid_bones(w))
+    humanoid_anims(a, heavy)
+    save(name)
+
+def build_mite():
+    reset(); random.seed(3)
+    m = Mesh()
+    m.ball((0, 0, .20), .17, "growth", "body", (1, 1.15, .72), 3, .07)
+    m.ball((0, .12, .27), .09, "growth", "body", jitter=.2)
+    for c in [(.06, .06, .31), (-.07, .01, .30), (0, .14, .34)]:
+        m.ball(c, .033, "glow", "body")
+    m.ball((0, -.18, .19), .075, "skin_dark", "body", (1, .9, .8))
+    for x in (.03, -.03): m.ball((x, -.245, .21), .014, "eye", "body")
+    for x in (1, -1):
+        m.tube((x * .04, -.23, .17), (x * .02, -.31, .09), .016, .002, "bone", "body", 6)
+    bones = [("root", (0, 0, 0), (0, .1, 0), None), ("body", (0, 0, .2), (0, -.15, .2), "root")]
+    legs = []
+    for s, x in (("L", 1), ("R", -1)):
+        for i, y in enumerate((-.10, .01, .12)):
+            n = "leg%s%d" % (s, i)
+            hip = (x * .12, y, .18); knee = (x * .27, y * 1.6, .31); foot = (x * .37, y * 2.1, .0)
+            bones.append((n, hip, knee, "body"))
+            m.tube(hip, knee, .028, .02, "skin_dark", n, 7)
+            m.tube(knee, foot, .022, .003, "bone", n, 7)
+            legs.append((n, i, x))
+    a = rig("mite", m, bones)
+    walk = {}
+    for n, i, x in legs:
+        ph = (i % 2) * math.pi + (0 if x > 0 else math.pi)
+        walk[n] = [(1 + t * 2, (0, -x * max(0, math.sin(ph + t * math.pi / 3)) * 22, math.cos(ph + t * math.pi / 3) * 24 * x)) for t in range(7)]
+    walk["body"] = [(1, (0, 0, 0)), (4, (0, 4, 0), (0, 0, .02)), (7, (0, 0, 0)), (10, (0, -4, 0), (0, 0, .02)), (13, (0, 0, 0))]
+    action(a, "walk", walk)
+    leap = {"body": [(1, (0, 0, 0)), (5, (18, 0, 0), (0, .05, -.05)), (10, (-35, 0, 0), (0, -.1, .08)), (18, (0, 0, 0))]}
+    for n, i, x in legs:
+        leap[n] = [(1, (0, 0, 0)), (5, (0, x * 14, 0)), (10, (0, -x * 40, (i - 1) * 28 * x)), (18, (0, 0, 0))]
+    action(a, "attack", leap)
+    death = {"body": [(1, (0, 0, 0)), (6, (0, 90, 0), (0, 0, .15)), (14, (0, 180, 0), (0, 0, -.04))]}
+    for n, i, x in legs:
+        death[n] = [(1, (0, 0, 0)), (8, (0, x * 20, 0)), (14, (0, x * 55, 0))]
+    action(a, "death", death)
+    save("mite")
+
+# ---------------------------------------------------------------- first person weapons
+def hand(m, pos, bone, left=False):
+    x, y, z = pos
+    sx = -1 if left else 1
+    m.box((x + .005 * sx, y, z), (.075, .075, .095), "glove", bone, bevel=.022)
+    for i in range(3):
+        m.tube((x + .035 * sx, y + .03, z + .028 - i * .028), (x - .035 * sx, y + .045, z + .028 - i * .028), .014, .013, "glove", bone, 6)
+    m.tube((x - .02 * sx, y - .01, z + .045), (x - .035 * sx, y + .055, z + .05), .017, .013, "glove", bone, 6)
+    wrist = (x + .025 * sx, y - .06, z - .02)
+    elbow = (x + .17 * sx, y - .34, z - .17)
+    m.tube((x, y - .03, z), wrist, .038, .036, "glove", bone, 8)
+    m.tube(wrist, elbow, .046, .07, "sleeve", bone, 10)
+
+def weapon_rig(name, m, extra):
+    bones = [("root", (0, 0, 0), (0, .1, 0), None), ("gun", (0, 0, 0), (0, .15, 0), "root"),
+             ("lhand", (-.02, .15, -.05), (-.02, .25, -.05), "gun")]
+    bones += [(n, h, (h[0], h[1] + .08, h[2]), "gun") for n, h in extra]
+    return rig(name, m, bones)
+
+def gun_anims(a, reload_len, kick, rise, slide=None, pump=False):
+    action(a, "idle", {"gun": [(1, (0, 0, 0)), (30, (.7, 0, 0), (0, 0, .004)), (60, (0, 0, 0))]})
+    fire = {"gun": [(1, (0, 0, 0)), (3, (rise, 0, 0), (0, -kick, rise * .0015)), (9, (0, 0, 0))]}
+    if slide: fire[slide] = [(1, (0, 0, 0)), (3, (0, 0, 0), (0, -.06, 0)), (7, (0, 0, 0))]
+    if pump:
+        fire = {"gun": [(1, (0, 0, 0)), (3, (rise, 0, 0), (0, -kick, .02)), (10, (3, -8, 0)), (24, (0, 0, 0))],
+                "pump": [(1, (0, 0, 0)), (9, (0, 0, 0)), (14, (0, 0, 0), (0, -.11, 0)), (20, (0, 0, 0))],
+                "lhand": [(1, (0, 0, 0)), (9, (0, 0, 0)), (14, (0, 0, 0), (0, -.11, 0)), (20, (0, 0, 0))]}
+    action(a, "fire", fire)
+    n = reload_len
+    tilt = {"gun": [(1, (0, 0, 0)), (n * .15, (16, -28, 8), (-.02, 0, .01)), (n * .55, (20, -32, 8), (-.02, 0, .01)),
+                    (n * .68, (12, -22, 6), (-.02, 0, .035)), (n * .82, (4, -6, 0)), (n, (0, 0, 0))]}
+    if pump:
+        lh = []
+        for i in range(3):
+            s = n * (.2 + i * .22)
+            lh += [(s, (0, 0, 0), (.02, -.20, -.22)), (s + n * .11, (0, 0, 0), (.02, -.06, -.04))]
+        tilt["lhand"] = [(1, (0, 0, 0))] + lh + [(n * .88, (0, 0, 0)), (n, (0, 0, 0))]
+    else:
+        drop = (0, -.04, -.34)
+        tilt["mag"] = [(1, (0, 0, 0)), (n * .18, (0, 0, 0)), (n * .34, (25, 0, 0), drop), (n * .50, (25, 0, 0), drop),
+                       (n * .66, (0, 0, 0)), (n, (0, 0, 0))]
+        tilt["lhand"] = [(1, (0, 0, 0)), (n * .18, (0, 0, 0), (0, -.03, -.06)), (n * .34, (0, 0, 0), (-.03, -.07, -.36)),
+                         (n * .50, (0, 0, 0), (-.03, -.07, -.36)), (n * .66, (0, 0, 0), (0, -.03, -.07)),
+                         (n * .72, (0, 0, 0), (0, -.02, -.02)), (n, (0, 0, 0))]
+        if slide:
+            tilt[slide] = [(1, (0, 0, 0)), (n * .74, (0, 0, 0)), (n * .80, (0, 0, 0), (0, -.06, 0)), (n * .88, (0, 0, 0))]
+    action(a, "reload", tilt)
+    action(a, "raise", {"gun": [(1, (-45, 0, 0), (0, -.08, -.25)), (12, (0, 0, 0))]})
+
+def build_pistol():
+    reset(); m = Mesh()
+    m.box((0, .07, .035), (.05, .26, .052), "steel", "slide", bevel=.008)
+    for i in range(5): m.box((0, -.035 + i * .012, .037), (.054, .005, .04), "gunmetal", "slide")
+    m.box((0, .19, .067), (.008, .012, .012), "gunmetal", "slide")
+    for x in (.013, -.013): m.box((x, -.045, .068), (.008, .014, .014), "gunmetal", "slide")
+    m.box((0, .06, -.002), (.045, .23, .03), "gunmetal", "gun", bevel=.006)
+    m.cyl((0, .19, .035), (0, .215, .035), .014, "polymer", "gun")
+    m.box((0, -.035, -.07), (.042, .065, .13), "polymer", "gun", rot=(-14, 0, 0), bevel=.01)
+    m.box((0, .045, -.045), (.012, .07, .008), "gunmetal", "gun")
+    m.box((0, .078, -.028), (.012, .008, .04), "gunmetal", "gun")
+    m.box((0, -.042, -.095), (.034, .045, .12), "steel", "mag", rot=(-14, 0, 0))
+    m.box((0, -.058, -.155), (.045, .065, .018), "polymer", "mag", rot=(-14, 0, 0))
+    hand(m, (0, -.04, -.07), "gun")
+    hand(m, (-.012, -.02, -.10), "lhand", True)
+    a = weapon_rig("pistol", m, [("slide", (0, .05, .035)), ("mag", (0, -.04, -.09))])
+    gun_anims(a, 42, .05, 11, "slide"); save("pistol")
+
+def build_smg():
+    reset(); m = Mesh()
+    m.box((0, .09, .025), (.065, .36, .085), "gunmetal", "gun", bevel=.012)
+    m.box((0, .09, .078), (.034, .30, .022), "polymer", "gun", bevel=.004)
+    m.cyl((0, .27, .035), (0, .43, .035), .017, "steel", "gun")
+    m.cyl((0, .28, .035), (0, .38, .035), .028, "polymer", "gun", 8)
+    for i in range(4): m.box((0, .295 + i * .025, .035), (.062, .009, .02), "gunmetal", "gun")
+    m.box((0, -.04, -.07), (.042, .06, .13), "polymer", "gun", rot=(-16, 0, 0), bevel=.01)
+    m.box((0, -.15, .035), (.016, .13, .02), "steel", "gun"); m.box((0, -.14, -.035), (.016, .17, .016), "steel", "gun", rot=(22, 0, 0))
+    m.box((0, -.215, -.005), (.045, .025, .12), "polymer", "gun", bevel=.006)
+    m.box((0, .22, -.06), (.042, .07, .085), "polymer", "gun", bevel=.008)
+    m.box((0, .09, -.09), (.036, .062, .19), "steel", "mag", rot=(10, 0, 0), bevel=.006)
+    m.box((0, .105, -.18), (.044, .07, .02), "polymer", "mag", rot=(10, 0, 0))
+    m.box((0, -.03, .105), (.045, .02, .035), "gunmetal", "gun")
+    m.box((0, .21, .105), (.01, .014, .035), "gunmetal", "gun")
+    m.box((.037, .06, .045), (.012, .05, .016), "steel", "slide")
+    hand(m, (0, -.04, -.07), "gun")
+    hand(m, (0, .22, -.07), "lhand", True)
+    a = weapon_rig("smg", m, [("slide", (0, .06, .045)), ("mag", (0, .09, -.08))])
+    gun_anims(a, 60, .03, 4, "slide"); save("smg")
+
+def build_shotgun():
+    reset(); m = Mesh()
+    m.box((0, .02, .02), (.062, .24, .092), "gunmetal", "gun", bevel=.014)
+    m.cyl((0, .13, .048), (0, .66, .048), .022, "steel", "gun")
+    m.cyl((0, .13, .000), (0, .56, .000), .019, "gunmetal", "gun")
+    m.box((0, .34, .000), (.062, .16, .056), "wood", "pump", bevel=.016)
+    for i in range(5): m.box((0, .285 + i * .027, .000), (.066, .008, .045), "wood", "pump")
+    m.box((0, .64, .076), (.01, .012, .012), "yellow", "gun")
+    m.box((0, -.12, -.015), (.048, .10, .07), "wood", "gun", rot=(-18, 0, 0), bevel=.018)
+    m.box((0, -.26, -.07), (.055, .21, .10), "wood", "gun", rot=(-12, 0, 0), bevel=.022, taper=.9)
+    m.box((0, .005, -.045), (.012, .07, .008), "gunmetal", "gun")
+    for i in range(3): m.cyl((.034, -.04 + i * .04, -.005), (.034, -.04 + i * .04, .05), .012, "red", "gun", 8)
+    hand(m, (0, -.095, -.045), "gun")
+    hand(m, (0, .34, -.05), "lhand", True)
+    a = weapon_rig("shotgun", m, [("pump", (0, .34, 0))])
+    gun_anims(a, 80, .10, 14, None, True); save("shotgun")
+
+def build_arc():
+    reset(); m = Mesh()
+    m.box((0, .07, .025), (.085, .30, .11), "teal", "gun", bevel=.025)
+    m.box((0, .06, .09), (.05, .22, .03), "gunmetal", "gun", bevel=.008)
+    for x in (.032, -.032):
+        m.box((x, .33, .035), (.02, .25, .035), "steel", "gun", bevel=.006)
+    m.cyl((0, .22, .035), (0, .42, .035), .012, "arc", "gun", 8)
+    for i in range(4): m.cyl((0, .24 + i * .055, .035), (0, .255 + i * .055, .035), .045 - i * .004, "gunmetal", "gun", 14)
+    m.box((0, -.04, -.07), (.045, .065, .13), "polymer", "gun", rot=(-16, 0, 0), bevel=.01)
+    m.box((0, -.15, .01), (.06, .14, .085), "gunmetal", "gun", bevel=.02, taper=.8)
+    m.cyl((0, .06, -.05), (0, .16, -.05), .042, "gunmetal", "mag", 12)
+    for i in range(3): m.cyl((0, .075 + i * .03, -.05), (0, .088 + i * .03, -.05), .046, "arc", "mag", 12)
+    for x in (.044, -.044): m.box((x, .06, .035), (.004, .18, .018), "arc", "gun")
+    hand(m, (0, -.04, -.07), "gun")
+    hand(m, (0, .22, -.05), "lhand", True)
+    a = weapon_rig("arcrifle", m, [("mag", (0, .11, -.05))])
+    gun_anims(a, 66, .05, 6); save("arcrifle")
+
+def build_tether():
+    """The mag-tether: a salvaged crane electromagnet that grabs and hurls junk."""
+    reset(); m = Mesh()
+    m.box((0, .04, .0), (.13, .24, .12), "orange", "gun", bevel=.03)
+    m.box((0, .02, .072), (.07, .16, .028), "gunmetal", "gun", bevel=.008)
+    m.cyl((0, .16, .0), (0, .21, .0), .085, "gunmetal", "gun", 16)
+    for i in range(3): m.cyl((.085, -.02 + i * .05, -.02), (.085, .005 + i * .05, -.02), .022, "rust", "gun", 10)
+    m.tube((-.07, -.04, .04), (-.075, .16, .05), .011, .011, "polymer", "gun", 8)
+    m.ball((0, .24, .0), .036, "cyan", "core", sub=2)
+    prongs = []
+    for i, ang in enumerate((90, 210, 330)):
+        c, s = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+        n = "prong%d" % i
+        hinge = (c * .072, .19, s * .072); elbow = (c * .115, .29, s * .115); tip = (c * .065, .38, s * .065)
+        m.tube(hinge, elbow, .019, .015, "steel", n, 8); m.tube(elbow, tip, .015, .008, "steel", n, 8)
+        m.ball(tip, .012, "cyan", n)
+        prongs.append((n, hinge, c, s))
+    m.box((0, -.07, -.095), (.045, .065, .11), "polymer", "gun", rot=(-18, 0, 0), bevel=.01)
+    hand(m, (0, -.07, -.095), "gun")
+    hand(m, (-.05, .09, -.095), "lhand", True)
+    a = weapon_rig("tether", m, [("core", (0, .24, 0))] + [(p[0], p[1]) for p in prongs])
+    def openpose(deg): return {n: (-s * deg, 0, c * deg) for n, h, c, s in prongs}
+    idle = {"gun": [(1, (0, 0, 0)), (30, (.8, 0, 0), (0, 0, .005)), (60, (0, 0, 0))]}
+    action(a, "idle", idle)
+    # rotating a +Y prong about (-s, 0, c) swings its tip outward
+    hold = {n: [(1, openpose(24)[n]), (8, openpose(30)[n]), (15, openpose(24)[n])] for n, h, c, s in prongs}
+    hold["gun"] = [(1, (1, 0, 0)), (4, (-1, 1, 0), (.003, 0, 0)), (8, (1, -1, 0)), (12, (0, 1, 0), (-.003, 0, 0)), (15, (1, 0, 0))]
+    action(a, "hold", hold)
+    fire = {n: [(1, openpose(24)[n]), (3, openpose(42)[n]), (14, (0, 0, 0))] for n, h, c, s in prongs}
+    fire["gun"] = [(1, (0, 0, 0)), (3, (12, 0, 0), (0, -.09, .01)), (14, (0, 0, 0))]
+    action(a, "fire", fire)
+    action(a, "raise", {"gun": [(1, (-45, 0, 0), (0, -.08, -.25)), (12, (0, 0, 0))]})
+    save("tether")
+
+def build_wrench():
+    reset(); m = Mesh()
+    m.cyl((0, -.04, -.12), (0, .08, .16), .019, "red", "gun", 10)
+    m.cyl((0, -.04, -.12), (0, .0, -.027), .024, "polymer", "gun", 10)
+    m.box((0, .10, .20), (.038, .055, .10), "steel", "gun", rot=(-23, 0, 0), bevel=.008)
+    m.box((0, .165, .235), (.036, .11, .035), "steel", "gun", rot=(-5, 0, 0), bevel=.008)
+    m.box((0, .165, .165), (.036, .085, .028), "steel", "gun", rot=(-5, 0, 0), bevel=.008)
+    hand(m, (0, -.02, -.07), "gun")
+    a = weapon_rig("wrench", m, [])
+    swing = {"gun": [(1, (0, 0, 0)), (5, (30, -20, -20), (.08, -.05, .08)), (9, (-70, 35, 40), (-.22, .14, -.05)),
+                     (13, (-85, 40, 50), (-.26, .08, -.12)), (22, (0, 0, 0))]}
+    action(a, "fire", swing)
+    action(a, "idle", {"gun": [(1, (0, 0, 0)), (30, (1.2, 0, 0), (0, 0, .004)), (60, (0, 0, 0))]})
+    action(a, "raise", {"gun": [(1, (-60, 0, 0), (0, -.08, -.25)), (12, (0, 0, 0))]})
+    save("wrench")
+
+# ---------------------------------------------------------------- props
+def build_props():
+    reset(); m = Mesh()
+    m.cyl((0, 0, -.55), (0, 0, .55), .36, "red", sides=18)
+    for z in (-.55, -.19, .19, .55): m.cyl((0, 0, z - .022), (0, 0, z + .022), .385, "rust", sides=18)
+    m.box((0, -.365, 0), (.22, .012, .22), "yellow", rot=(0, 45, 0))
+    m.cyl((.15, .1, .55), (.15, .1, .60), .055, "gunmetal")
+    static("barrel", m)
+    reset(); m = Mesh()
+    m.box((0, 0, 0), (.80, .80, .80), "wood_pale", bevel=.015)
+    for x in (-.37, .37):
+        for y in (-.37, .37): m.box((x, y, 0), (.09, .09, .83), "wood", bevel=.008)
+        for z in (-.37, .37):
+            m.box((x, 0, z), (.09, .74, .09), "wood"); m.box((0, x, z), (.74, .09, .09), "wood")
+    for y in (-.405, .405): m.box((0, y, 0), (.92, .02, .085), "wood", rot=(0, 45, 0))
+    static("crate", m)
+    reset(); m = Mesh()
+    teeth = 22
+    m.cyl((0, 0, -.018), (0, 0, .018), .36, "steel", sides=22)
+    for i in range(teeth):
+        a = 2 * math.pi * i / teeth
+        m.box((math.cos(a) * .385, math.sin(a) * .385, 0), (.075, .045, .022), "steel", rot=(0, 0, math.degrees(a) + 28))
+    m.cyl((0, 0, -.045), (0, 0, .045), .09, "rust", sides=12)
+    for i in range(4):
+        a = i * math.pi / 2
+        m.cyl((math.cos(a) * .22, math.sin(a) * .22, -.022), (math.cos(a) * .22, math.sin(a) * .22, .022), .04, "gunmetal")
+    static("sawblade", m)
+    reset(); m = Mesh()  # cinder block
+    for z in (-.09, .09): m.box((0, 0, z), (.55, .27, .06), "white", bevel=.008)
+    for x in (-.245, 0, .245): m.box((x, 0, 0), (.06, .27, .13), "white")
+    static("block", m)
+
+    reset(); m = Mesh()  # wrecked hatchback (4.2 m x 2 m)
+    m.box((0, 0, .62), (1.9, 4.1, .55), "carpaint", bevel=.12)
+    m.box((0, .35, 1.12), (1.75, 2.2, .52), "carpaint", bevel=.10, taper=.82)
+    for y, rx in ((-.74, 28), (1.43, -22)): m.box((0, y, 1.14), (1.50, .05, .46), "glass", rot=(rx * -1, 0, 0))
+    for x in (-.815, .815):
+        m.box((x, -.15, 1.14), (.05, .78, .34), "glass"); m.box((x, .82, 1.14), (.05, .78, .34), "glass")
+    for x in (-.92, .92):
+        for y in (-1.35, 1.35):
+            m.cyl((x - .14, y, .40), (x + .14, y, .40), .40, "tyre", sides=16)
+            m.cyl((x - .15, y, .40), (x + .15, y, .40), .20, "rust", sides=10)
+    for x in (-.65, .65):
+        m.box((x, -2.06, .70), (.36, .05, .16), "white"); m.box((x, 2.06, .70), (.30, .05, .16), "red")
+    m.box((0, -2.07, .46), (1.85, .12, .16), "gunmetal", bevel=.03); m.box((0, 2.07, .46), (1.85, .12, .16), "gunmetal", bevel=.03)
+    m.box((.45, -1.35, .91), (.8, .9, .04), "rust", rot=(3, 0, 8))
+    static("car", m)
+
+    reset(); m = Mesh()  # street lamp
+    m.cyl((0, 0, 0), (0, 0, .5), .16, "gunmetal"); m.cyl((0, 0, .4), (0, 0, 4.2), .065, "gunmetal")
+    m.tube((0, 0, 4.15), (0, -.7, 4.35), .05, .04, "gunmetal", sides=8)
+    m.box((0, -.75, 4.30), (.30, .45, .16), "gunmetal", bevel=.05)
+    m.box((0, -.75, 4.21), (.20, .33, .03), "glow")
+    static("lamp", m)
+
+    reset(); m = Mesh()  # perk vending machine, front faces -Y
+    m.box((0, 0, 1.05), (1.05, .72, 2.10), "white", bevel=.06)
+    m.box((0, -.37, 1.30), (.85, .04, 1.10), "glass", bevel=.01)
+    for r in range(3):
+        m.box((0, -.40, .92 + r * .34), (.80, .03, .025), "steel")
+        for c in range(5): m.cyl((-.30 + c * .15, -.40, .94 + r * .34), (-.30 + c * .15, -.40, 1.12 + r * .34), .045, "steel", sides=8)
+    m.box((0, -.38, 1.98), (.88, .05, .18), "gunmetal", bevel=.01)
+    m.box((0, -.38, .38), (.55, .05, .20), "polymer", bevel=.01)
+    m.box((.36, -.39, .64), (.14, .04, .24), "gunmetal")
+    static("vending", m)
+
+    reset(); m = Mesh()  # diesel generator with throw lever
+    m.box((0, 0, .12), (2.0, 1.0, .12), "gunmetal", "root", bevel=.02)
+    m.box((-.25, 0, .70), (1.25, .85, 1.02), "olive", "root", bevel=.07)
+    for i in range(6): m.box((-.70 + i * .13, -.44, .72), (.055, .03, .70), "polymer", "root")
+    m.cyl((.40, 0, .65), (.95, 0, .65), .34, "gunmetal", "root", 16)
+    m.cyl((-.6, .2, 1.2), (-.6, .2, 1.75), .09, "rust", "root")
+    m.box((.35, -.46, 1.0), (.42, .08, .50), "yellow", "root", bevel=.02)
+    m.cyl((.35, -.52, 1.0), (.35, -.80, 1.28), .028, "steel", "lever", 8)
+    m.ball((.35, -.80, 1.28), .065, "red", "lever")
+    a = rig("generator", m, [("root", (0, 0, 0), (0, .2, 0), None), ("lever", (.35, -.52, 1.0), (.35, -.8, 1.28), "root")])
+    action(a, "off", {"lever": [(1, (0, 0, 0)), (2, (0, 0, 0))]})
+    action(a, "on", {"lever": [(1, (0, 0, 0)), (14, (85, 0, 0)), (18, (78, 0, 0))]})
+    save("generator")
+
+    reset(); m = Mesh()  # salvage crate (random weapon box)
+    m.box((0, 0, .08), (1.7, .75, .14), "gunmetal", "root", bevel=.02)
+    for y in (-.34, .34): m.box((0, y, .40), (1.66, .07, .52), "olive", "root", bevel=.015)
+    for x in (-.80, .80): m.box((x, 0, .40), (.08, .68, .52), "olive", "root", bevel=.015)
+    m.box((0, 0, .20), (1.5, .60, .06), "cyan", "root")
+    for x in (-.55, .55): m.box((x, -.385, .42), (.14, .02, .48), "yellow", "root")
+    m.box((0, 0, .73), (1.70, .76, .13), "olive", "lid", bevel=.035)
+    for x in (-.55, .55): m.box((x, 0, .80), (.14, .78, .025), "yellow", "lid")
+    m.box((0, -.40, .70), (.22, .05, .10), "steel", "lid")
+    a = rig("supplycrate", m, [("root", (0, 0, 0), (0, .2, 0), None), ("lid", (0, .37, .68), (0, .17, .68), "root")])
+    action(a, "closed", {"lid": [(1, (0, 0, 0)), (2, (0, 0, 0))]})
+    action(a, "open", {"lid": [(1, (0, 0, 0)), (12, (-112, 0, 0)), (16, (-100, 0, 0)), (20, (-104, 0, 0))]})
+    action(a, "close", {"lid": [(1, (-104, 0, 0)), (14, (0, 0, 0)), (17, (-5, 0, 0)), (20, (0, 0, 0))]})
+    save("supplycrate")
+
+    reset(); m = Mesh(); random.seed(5)  # overcharger workbench
+    m.box((0, 0, .45), (1.5, .8, .9), "gunmetal", bevel=.05)
+    m.box((0, 0, .95), (1.6, .9, .10), "steel", bevel=.02)
+    for x in (-.6, .6):
+        m.cyl((x, .15, 1.0), (x, .15, 1.75), .07, "rust", sides=10)
+        for i in range(4): m.cyl((x, .15, 1.12 + i * .16), (x, .15, 1.17 + i * .16), .13, "teal", sides=12)
+        m.ball((x, .15, 1.82), .10, "cyan")
+    m.box((0, -.41, .55), (.8, .03, .25), "cyan")
+    static("overcharger", m)
+
+    reset(); m = Mesh(); random.seed(9)  # occupation spire for the skyline
+    for i, ang in enumerate((0, 120, 240)):
+        c, s = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+        pts = [(c * 14, s * 14, 0), (c * 7, s * 7, 30), (c * 3.5, s * 3.5, 62), (c * 6, s * 6, 92), (c * 1.5, s * 1.5, 118)]
+        rad = [4.2, 2.8, 2.0, 1.5, .1]
+        for k in range(4):
+            m.tube(pts[k], pts[k + 1], rad[k], rad[k + 1], "stone", sides=5, caps="flat", smooth=False)
+        for k in range(1, 4):
+            m.ball((pts[k][0] * 1.25, pts[k][1] * 1.25, pts[k][2]), .8, "cyan", sub=1)
+    for z, r in ((40, 9), (66, 12), (80, 6)):
+        n = 18
+        for i in range(n):
+            a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+            m.tube((math.cos(a) * r, math.sin(a) * r, z), (math.cos(b) * r, math.sin(b) * r, z), .8, .8, "stone", sides=5, caps="flat", smooth=False)
+    m.ball((0, 0, 66), 3.5, "cyan", sub=1, smooth=False)
+    static("spire", m)
+
+if __name__ == "__main__":
+    build_infected("infected")
+    build_infected("brute", heavy=True)
+    build_mite()
+    build_pistol(); build_smg(); build_shotgun(); build_arc(); build_tether(); build_wrench()
+    build_props()
