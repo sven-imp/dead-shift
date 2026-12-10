@@ -157,4 +157,4 @@ def pbr_maps():
     save("grime", np.dstack([np.clip(.55 + fbm() * .85, 0, 1)] * 3))
     save("noise", np.dstack([noise(4) * .6 + noise(16) * .4, noise(32), noise(8) * .5 + noise(64) * .5]))
 
-textures(); pbr_maps(); sounds(); print("textures and sounds written")
+textures(); sounds(); pbr_maps(); print("textures and sounds written")
