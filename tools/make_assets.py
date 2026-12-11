@@ -83,6 +83,7 @@ def growl(d, f0, f1, rough):
 def sounds():
     wav("pistol", gun(.28, 220, 2, .9), .75)
     wav("smg", gun(.16, 260, 2, .7), .6)
+    wav("rifle", gun(.22, 190, 2, 1.1), .8)
     wav("shotgun", gun(.6, 130, 4, 1.4), .95)
     wav("arc", (sine(np.linspace(1500, 90, int(SR * .4)), .4) + sine(np.linspace(760, 60, int(SR * .4)), .4) + white(.4) * .35) * env(.4, .002, 2), .75)
     wav("empty", click(2400))

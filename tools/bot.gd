@@ -252,7 +252,7 @@ func _run() -> void:
 	check("overcharge", p.slots[p.slot].upgraded)
 
 	# every gun fires
-	for id in ["pistol", "shotgun", "smg", "arc"]:
+	for id in ["pistol", "shotgun", "smg", "hk433", "arc"]:
 		p.give_weapon(id)
 		await wait(0.6)
 		z = game.spawn("infected", game.level.windows[4])
@@ -321,7 +321,7 @@ func _run() -> void:
 
 	# casings, view models, blood, mite ragdoll
 	game.fx.casings.clear()
-	for id in ["pistol", "smg", "arc"]:
+	for id in ["pistol", "smg", "hk433", "arc"]:
 		p.slots.resize(1)
 		p.slot = 0
 		p.mode = "tether"
@@ -330,7 +330,8 @@ func _run() -> void:
 			p.switch_to(p.slots.find_custom(func(x): return x.id == id))
 		p.max_ammo()
 		await wait(0.6)
-		var before_cases: int = game.fx.casings.size()
+		game.fx.casings.clear()
+		var before_cases := 0
 		place(Vector3(8, 0, 2), Vector3(8, 0, -3))
 		await tap("fire")
 		await wait(0.3)
@@ -490,7 +491,7 @@ func foley_and_body() -> void:
 	check("legs seen, upper body only casts shadow", legs != null and upper != null
 		and upper.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		and legs.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
-	for model in ["pistol", "smg", "shotgun", "arcrifle", "tether"]:
+	for model in ["pistol", "smg", "hk433", "shotgun", "arcrifle", "tether"]:
 		var node: Node = load("res://models/%s.glb" % model).instantiate()
 		var skel: Skeleton3D = node.find_children("*", "Skeleton3D", true, false)[0]
 		var ap: AnimationPlayer = node.find_children("*", "AnimationPlayer", true, false)[0]
@@ -510,7 +511,7 @@ func foley_and_body() -> void:
 	var early: int = game.fx.casings.size()
 	await wait(0.35)
 	check("shotgun shell leaves on the pump", early == 0 and game.fx.casings.size() == 1 and game.fx.casings[0].kind == "shell")
-	for id in ["pistol", "smg", "arc"]:
+	for id in ["pistol", "smg", "hk433", "arc"]:
 		p.slots = [p._new_weapon(id)]
 		p.slot = 0
 		p.mode = "gun"
@@ -533,6 +534,50 @@ func foley_and_body() -> void:
 	var wet: bool = game.shot_water(spot + Vector3(0, 1.6, -1.5), spot + Vector3(0, -0.3, 0.3))
 	var dry: bool = game.shot_water(Vector3(5, 1.6, 12), Vector3(5, 0, 9))
 	check("shots disturb water", wet and not dry and pool._next != before)
+	# shotgun shell is only out during a reload
+	var sg: Node = load("res://models/shotgun.glb").instantiate()
+	var sap: AnimationPlayer = sg.find_children("*", "AnimationPlayer", true, false)[0]
+	var shell_ok := true
+	for an in ["idle", "fire", "raise", "reload_end", "reload_end_pump"]:
+		var anim: Animation = sap.get_animation(an)
+		var seen := false
+		for i in anim.get_track_count():
+			if str(anim.track_get_path(i)).ends_with(":load") and anim.track_get_type(i) == Animation.TYPE_POSITION_3D:
+				seen = anim.position_track_interpolate(i, 0.0).y < -0.5
+		shell_ok = shell_ok and seen
+	check("shotgun shell stays out of view unless reloading", shell_ok)
+	sg.free()
+	# field of view
+	GameMenu.fov = 90.0
+	p.camera.fov = GameMenu.fov
+	var near: Vector3 = p.view_point(Vector3(0.1, -0.1, -0.5))
+	check("fov slider scales view point", near.x > 0.1 and absf(p.camera.fov - 90.0) < 0.01)
+	GameMenu.fov = 78.0
+	p.camera.fov = 78.0
+	# health, medkits, resupply
+	p.health = 10.0
+	p._since_hurt = 99.0
+	await wait(2.0)
+	check("regeneration stops at half health", p.health > 10.0 and p.health <= p.max_health * 0.5 + 0.01, "%.0f" % p.health)
+	var kit: Medkit = get_tree().get_nodes_in_group("medkits")[0]
+	p.health = 40.0
+	place(kit.global_position + Vector3(0, 0.05, 0.3), kit.global_position)
+	await wait(0.4)
+	check("medkit heals", p.health >= 90.0 and not kit.stocked(), "%.0f" % p.health)
+	p.health = p.max_health
+	var station: AmmoStation = get_tree().get_nodes_in_group("interact").filter(func(i): return i is AmmoStation)[0]
+	p.slots = [p._new_weapon("pistol")]
+	p.slot = 0
+	p.mode = "gun"
+	p.slots[0].reserve = 3
+	p.points = 600
+	station.use(p)
+	check("ammo station refills and charges", p.slots[0].reserve == Defs.WEAPONS.pistol.reserve and p.points == 100)
+	p.points = 0
+	p.slots[0].reserve = 3
+	station.use(p)
+	check("ammo station needs points", p.slots[0].reserve == 3)
+	p.points = 10000
 	p.slots = [p._new_weapon("pistol")]
 	p.slot = 0
 	p.mode = "gun"

@@ -6,12 +6,18 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 color : source_color;
 uniform float strength = 3.0;
 uniform float z_clip = 1.0;
+uniform float view_fov = 0.0;   // set on view models only
 
 varying vec3 local_pos;
 
 void vertex() {
 	local_pos = VERTEX;
 	Z_CLIP_SCALE = z_clip;
+	if (view_fov > 0.0) {
+		float k = 1.0 / (tan(radians(view_fov) * 0.5) * abs(PROJECTION_MATRIX[1][1]));
+		PROJECTION_MATRIX[0][0] *= k;
+		PROJECTION_MATRIX[1][1] *= k;
+	}
 }
 
 void fragment() {

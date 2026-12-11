@@ -4,6 +4,26 @@ Round-based zombie survival in an abandoned occupied city, with a physics
 gravity tool. Original models, sounds and names, inspired by the feel of
 Half-Life 2 and Call of Duty Zombies.
 
+## System requirements
+Hardware figures are estimates from a software-rendered test machine, not measured on real
+hardware, so treat them as a guide.
+
+| | Minimum | Recommended |
+|---|---|---|
+| CPU | 4 cores, 2.5 GHz (x86-64 or ARM64) | 6+ cores, 3.5 GHz |
+| RAM | 4 GB | 8 GB |
+| GPU | Vulkan 1.0 or OpenGL 3.3 capable (integrated graphics, "High quality graphics" off) | Dedicated GPU with Vulkan 1.2, 4 GB VRAM |
+| Display | 1280x720 | 1920x1080 |
+| Disk | 500 MB free | 1 GB free (editor and imported assets) |
+| Input | Keyboard and mouse | Keyboard and mouse |
+
+Software:
+- Windows 10/11 64-bit or a current 64-bit Linux (export presets for both are included).
+- Godot 4.7 or newer (standard build, not .NET) to run from source; an exported build needs nothing else.
+- Up to date graphics drivers. Without Vulkan the game falls back to OpenGL (OpenGL 3.3).
+- Only to rebuild assets: Python 3.10+ with `numpy` and `Pillow` (`tools/make_assets.py`) and
+  Blender 4.x or the `bpy` pip module (`tools/make_models.py`).
+
 ## Play
 1. Install Godot 4.7 or newer (standard build): https://godotengine.org/download
 2. Unzip, open Godot, choose **Import**, pick `project.godot`.
@@ -12,12 +32,12 @@ Half-Life 2 and Call of Duty Zombies.
 ## Graphics
 PBR materials (normal and roughness maps) and custom shaders: rain puddles,
 flowing water, pulsing parasite growths, plasma, burn-away deaths, a cloudy sky and a screen
-post-process. Uses the Forward+ renderer, with an automatic OpenGL fallback.
+post-process. The field of view (55-100) is a slider in Options; the weapon keeps its own. Uses the Forward+ renderer, with an automatic OpenGL fallback.
 If it runs slowly, turn off **High quality graphics** in the pause menu.
 
 ## Intro
 A short cinematic plays at launch; any key or click skips it. The studio name on
-the end card is `STUDIO` in `scripts/intro.gd`.
+the studio card is `STUDIO` in `scripts/intro.gd`; a second card names the engine (Godot).
 
 ## Menu
 The title screen plays over a live view of the plaza. Options and controls are there
@@ -36,15 +56,17 @@ and in the pause menu.
 
 ## How it works
 - Survive rounds. Hits and kills earn points.
-- Spend points on doors, wall guns (Shotgun 750, SMG 1200), the salvage crate
-  (950, only source of the Arc Rifle), perks and the Overcharger (5000).
+- Spend points on doors, wall guns (Shotgun 750, SMG 1200, HK433 2200), the salvage crate
+  (950, only source of the Arc Rifle), ammo resupply chests (500), perks and the Overcharger (5000).
 - Start the generator in the Workshop to power Plated Vest, Quick Hands and the
   Overcharger. Second Wind (start room) needs no power.
+- Health shows lower left. It recovers on its own only up to half; green medkits (one per area,
+  restocked after 45 s) restore 50.
 - Sawblades cut through lines of infected; barrels explode (shoot or throw them),
   with a fireball, smoke, debris, a scorch mark and camera shake.
 - Dead infected and mites become physics ragdolls (Jolt) and bleed onto the street;
   explosions throw them around.
-- The pistol and SMG eject brass; they and the Arc Rifle have separate reload animations.
+- The pistol, SMG and HK433 eject brass; they and the Arc Rifle have separate reload animations.
 - The shotgun throws its spent shell on the pump stroke. Each reload step has its own sound.
 - Look down to see your legs; you cast a full shadow.
 - Shots and blasts splash and ripple the water.

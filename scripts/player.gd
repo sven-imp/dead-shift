@@ -6,7 +6,9 @@ const SPRINT := 6.8
 const EYE := 1.62
 # ejection port of each case-throwing gun, in view-model space (the arc rifle is caseless)
 const EJECT_PORTS := {"pistol": Vector3(0.022, 0.052, -0.042), "smg": Vector3(0.028, 0.033, -0.062),
+	"hk433": Vector3(0.028, 0.030, -0.067),
 	"shotgun": Vector3(0.03, 0.037, -0.04)}
+const REGEN_LIMIT := 0.5
 const SHELL_EJECT_DELAY := 0.4   # the moment the pump reaches the back of its stroke
 # reload sounds, as fractions of the reload time, matched to the animation keys
 const CUES := {
@@ -14,6 +16,8 @@ const CUES := {
 	"pistol_empty": [[0.14, "mag_release"], [0.19, "mag_out"], [0.38, "cloth"], [0.60, "mag_in"], [0.83, "slide_release"]],
 	"smg": [[0.19, "mag_release"], [0.24, "mag_out"], [0.42, "cloth"], [0.72, "mag_in"]],
 	"smg_empty": [[0.15, "mag_release"], [0.20, "mag_out"], [0.35, "cloth"], [0.60, "mag_in"], [0.76, "bolt_back"], [0.84, "bolt_forward"]],
+	"hk433": [[0.19, "mag_release"], [0.24, "mag_out"], [0.42, "cloth"], [0.72, "mag_in"]],
+	"hk433_empty": [[0.15, "mag_release"], [0.20, "mag_out"], [0.35, "cloth"], [0.60, "mag_in"], [0.76, "bolt_back"], [0.84, "bolt_forward"]],
 	"arc": [[0.09, "vent_open"], [0.19, "cell_twist"], [0.27, "cell_out"], [0.44, "cloth"], [0.62, "cell_in"], [0.68, "cell_twist"],
 		[0.78, "vent_close"], [0.80, "charge"]],
 }
@@ -68,7 +72,7 @@ func _ready() -> void:
 	cs.position.y = 0.9
 	add_child(cs)
 	camera = Camera3D.new()
-	camera.fov = 78
+	camera.fov = GameMenu.fov
 	camera.near = 0.01
 	camera.far = 400
 	camera.position.y = EYE
@@ -212,6 +216,16 @@ func refill(id: String) -> void:
 		if w.id == id:
 			w.reserve = stat(w, "reserve")
 
+func reserves_full() -> bool:
+	return slots.all(func(w): return w.reserve >= stat(w, "reserve"))
+
+func resupply() -> void:
+	for w in slots:
+		w.reserve = stat(w, "reserve")
+
+func heal(amount: float) -> void:
+	health = minf(max_health, health + amount)
+
 func max_ammo() -> void:
 	for w in slots:
 		w.mag = stat(w, "mag")
@@ -326,8 +340,9 @@ func _physics_process(delta: float) -> void:
 		camera.position.y = lerpf(camera.position.y, 0.35, delta * 4)
 		camera.rotation.z = lerpf(camera.rotation.z, 1.0, delta * 3)
 		return
-	if _since_hurt > 3.5 and health < max_health:
-		health = minf(max_health, health + delta * 55.0)
+	var recovers := max_health * REGEN_LIMIT   # beyond this it takes a medkit
+	if _since_hurt > 3.5 and health < recovers:
+		health = minf(recovers, health + delta * 55.0)
 
 	var input := Input.get_vector("left", "right", "forward", "back")
 	var wish := Basis(Vector3.UP, yaw) * Vector3(input.x, 0, input.y)
@@ -512,7 +527,7 @@ func fire() -> void:
 				game.spark(r.position)
 		game.shot_water(camera.global_position, end)
 		if i < 3:
-			var muzzle: Vector3 = camera.global_transform * Vector3(0.11, -0.09, -0.6)
+			var muzzle: Vector3 = camera.global_transform * view_point(Vector3(0.11, -0.09, -0.6))
 			game.tracer(muzzle, end, _flash.light_color, 0.025 if w.id == "arc" else 0.006)
 		if w.id == "arc":
 			_arc_chain(end, hits, stat(w, "damage"))
@@ -528,7 +543,13 @@ func fire() -> void:
 
 func _eject(id: String, kind: String) -> void:
 	var port: Vector3 = EJECT_PORTS[id]
-	game.fx.casing(camera.global_transform * Transform3D(Basis(), _holder.position + port * _holder.scale.x), velocity, kind)
+	game.fx.casing(camera.global_transform * Transform3D(Basis(), view_point(_holder.position + port * _holder.scale.x)), velocity, kind)
+
+## Where in camera space the world has to put something so that it lines up with the view model,
+## which is drawn with its own field of view.
+func view_point(p: Vector3) -> Vector3:
+	var k := tan(deg_to_rad(camera.fov) * 0.5) / tan(deg_to_rad(PBR.VIEW_FOV) * 0.5)
+	return Vector3(p.x * k, p.y * k, p.z)
 
 func _timed_effects(delta: float) -> void:
 	if _eject_in > 0.0:

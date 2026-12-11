@@ -14,6 +14,7 @@ var _banner: Label
 var _status: Label
 var _fps_hint: Label
 var _vignette: TextureRect
+var _health: HealthBar
 var _marker: Label
 var _cross: Control
 var menu: GameMenu
@@ -94,8 +95,15 @@ func _ready() -> void:
 	_marker = _label(34, Color.WHITE, Control.PRESET_CENTER, Vector2(-50, -25), HORIZONTAL_ALIGNMENT_CENTER, 100)
 	_marker.text = "✕"
 	_marker.visible = false
-	_round = _label(64, Color(0.78, 0.08, 0.05), Control.PRESET_BOTTOM_LEFT, Vector2(28, -100))
-	_points = _label(30, Color(1.0, 0.86, 0.45), Control.PRESET_BOTTOM_LEFT, Vector2(30, -142))
+	_round = _label(64, Color(0.78, 0.08, 0.05), Control.PRESET_BOTTOM_LEFT, Vector2(28, -156))
+	_points = _label(30, Color(1.0, 0.86, 0.45), Control.PRESET_BOTTOM_LEFT, Vector2(30, -198))
+	_health = HealthBar.new()
+	_game_ui.add_child(_health)
+	_health.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_health.offset_left = 28
+	_health.offset_right = 28 + HealthBar.SIZE.x
+	_health.offset_top = -64
+	_health.offset_bottom = -64 + HealthBar.SIZE.y
 	_ammo = _label(44, Color.WHITE, Control.PRESET_BOTTOM_RIGHT, Vector2(-530, -82), HORIZONTAL_ALIGNMENT_RIGHT)
 	_weapon = _label(20, Color(0.8, 0.85, 0.85), Control.PRESET_BOTTOM_RIGHT, Vector2(-530, -112), HORIZONTAL_ALIGNMENT_RIGHT)
 	_prompt = _label(22, Color(0.98, 0.96, 0.85), Control.PRESET_CENTER, Vector2(-450, 90), HORIZONTAL_ALIGNMENT_CENTER, 900)
@@ -138,9 +146,12 @@ func _process(delta: float) -> void:
 	_marker_t -= delta
 	_marker.visible = _marker_t > 0
 	_hurt_t = maxf(0, _hurt_t - delta)
-	_vignette.modulate.a = clampf((1.0 - p.health / p.max_health) * 1.2 + _hurt_t, 0, 1)
-	_post.set_shader_parameter("hurt", clampf(1.0 - p.health / p.max_health, 0.0, 1.0))
+	# barely there at half health, which is where self-healing stops and where it may stay a while
+	var danger := clampf((0.6 - p.health / p.max_health) / 0.6, 0.0, 1.0)
+	_vignette.modulate.a = clampf(danger * 0.95 + _hurt_t, 0, 1)
+	_post.set_shader_parameter("hurt", danger)
 	_points.text = "%d" % p.points
+	_health.show_health(p.health, p.max_health, delta)
 	_round.text = _tally(game.round_num)
 	_weapon.text = p.weapon_name()
 	if p.mode == "tether":
