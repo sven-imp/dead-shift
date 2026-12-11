@@ -387,9 +387,9 @@ def hand(m, pos, bone, left=False):
         m.tube((x + .035 * sx, y + .03, z + .028 - i * .028), (x - .035 * sx, y + .045, z + .028 - i * .028), .014, .013, "glove", bone, 6)
     m.tube((x - .02 * sx, y - .01, z + .045), (x - .035 * sx, y + .055, z + .05), .017, .013, "glove", bone, 6)
     wrist = (x + .025 * sx, y - .06, z - .02)
-    elbow = (x + .17 * sx, y - .34, z - .17)
+    elbow = (x + .26 * sx, y - .47, z - .34)
     m.tube((x, y - .03, z), wrist, .038, .036, "glove", bone, 8)
-    m.tube(wrist, elbow, .046, .07, "sleeve", bone, 10)
+    m.tube(wrist, elbow, .046, .085, "sleeve", bone, 10)
 
 def weapon_rig(name, m, extra):
     bones = [("root", (0, 0, 0), (0, .1, 0), None), ("gun", (0, 0, 0), (0, .15, 0), "root"),
@@ -397,74 +397,166 @@ def weapon_rig(name, m, extra):
     bones += [(n, h, (h[0], h[1] + .08, h[2]), "gun") for n, h in extra]
     return rig(name, m, bones)
 
-def gun_anims(a, reload_len, kick, rise, slide=None, pump=False):
-    action(a, "idle", {"gun": [(1, (0, 0, 0)), (30, (.7, 0, 0), (0, 0, .004)), (60, (0, 0, 0))]})
-    fire = {"gun": [(1, (0, 0, 0)), (3, (rise, 0, 0), (0, -kick, rise * .0015)), (9, (0, 0, 0))]}
-    if slide: fire[slide] = [(1, (0, 0, 0)), (3, (0, 0, 0), (0, -.06, 0)), (7, (0, 0, 0))]
-    if pump:
-        fire = {"gun": [(1, (0, 0, 0)), (3, (rise, 0, 0), (0, -kick, .02)), (10, (3, -8, 0)), (24, (0, 0, 0))],
-                "pump": [(1, (0, 0, 0)), (9, (0, 0, 0)), (14, (0, 0, 0), (0, -.11, 0)), (20, (0, 0, 0))],
-                "lhand": [(1, (0, 0, 0)), (9, (0, 0, 0)), (14, (0, 0, 0), (0, -.11, 0)), (20, (0, 0, 0))]}
-    action(a, "fire", fire)
-    n = reload_len
-    tilt = {"gun": [(1, (0, 0, 0)), (n * .15, (16, -28, 8), (-.02, 0, .01)), (n * .55, (20, -32, 8), (-.02, 0, .01)),
-                    (n * .68, (12, -22, 6), (-.02, 0, .035)), (n * .82, (4, -6, 0)), (n, (0, 0, 0))]}
-    if pump:
-        lh = []
-        for i in range(3):
-            s = n * (.2 + i * .22)
-            lh += [(s, (0, 0, 0), (.02, -.20, -.22)), (s + n * .11, (0, 0, 0), (.02, -.06, -.04))]
-        tilt["lhand"] = [(1, (0, 0, 0))] + lh + [(n * .88, (0, 0, 0)), (n, (0, 0, 0))]
-    else:
-        drop = (0, -.04, -.34)
-        tilt["mag"] = [(1, (0, 0, 0)), (n * .18, (0, 0, 0)), (n * .34, (25, 0, 0), drop), (n * .50, (25, 0, 0), drop),
-                       (n * .66, (0, 0, 0)), (n, (0, 0, 0))]
-        tilt["lhand"] = [(1, (0, 0, 0)), (n * .18, (0, 0, 0), (0, -.03, -.06)), (n * .34, (0, 0, 0), (-.03, -.07, -.36)),
-                         (n * .50, (0, 0, 0), (-.03, -.07, -.36)), (n * .66, (0, 0, 0), (0, -.03, -.07)),
-                         (n * .72, (0, 0, 0), (0, -.02, -.02)), (n, (0, 0, 0))]
-        if slide:
-            tilt[slide] = [(1, (0, 0, 0)), (n * .74, (0, 0, 0)), (n * .80, (0, 0, 0), (0, -.06, 0)), (n * .88, (0, 0, 0))]
-    action(a, "reload", tilt)
-    action(a, "raise", {"gun": [(1, (-45, 0, 0), (0, -.08, -.25)), (12, (0, 0, 0))]})
+Z = (0, 0, 0)
+
+def keys(n, *seq):
+    """seq: (fraction of n, rotation, offset)"""
+    return [(max(1, round(n * t)), r, l) for t, r, l in seq]
+
+def common_anims(a, extra_idle=None):
+    idle = {"gun": [(1, Z), (30, (.7, 0, 0), (0, 0, .004)), (60, Z)]}
+    action(a, "idle", idle)
+    action(a, "raise", {"gun": [(1, (-45, 0, 0), (0, -.08, -.25)), (8, (4, 0, 0)), (12, Z)]})
 
 def build_pistol():
     reset(); m = Mesh()
-    m.box((0, .07, .035), (.05, .26, .052), "steel", "slide", bevel=.008)
-    for i in range(5): m.box((0, -.035 + i * .012, .037), (.054, .005, .04), "gunmetal", "slide")
-    m.box((0, .19, .067), (.008, .012, .012), "gunmetal", "slide")
-    for x in (.013, -.013): m.box((x, -.045, .068), (.008, .014, .014), "gunmetal", "slide")
-    m.box((0, .06, -.002), (.045, .23, .03), "gunmetal", "gun", bevel=.006)
-    m.cyl((0, .19, .035), (0, .215, .035), .014, "polymer", "gun")
-    m.box((0, -.035, -.07), (.042, .065, .13), "polymer", "gun", rot=(-14, 0, 0), bevel=.01)
-    m.box((0, .045, -.045), (.012, .07, .008), "gunmetal", "gun")
-    m.box((0, .078, -.028), (.012, .008, .04), "gunmetal", "gun")
-    m.box((0, -.042, -.095), (.034, .045, .12), "steel", "mag", rot=(-14, 0, 0))
-    m.box((0, -.058, -.155), (.045, .065, .018), "polymer", "mag", rot=(-14, 0, 0))
-    hand(m, (0, -.04, -.07), "gun")
-    hand(m, (-.012, -.02, -.10), "lhand", True)
-    a = weapon_rig("pistol", m, [("slide", (0, .05, .035)), ("mag", (0, -.04, -.09))])
-    gun_anims(a, 42, .05, 11, "slide"); save("pistol")
+    # slide with serrations, ejection port, barrel hood and sights
+    m.prism([(-.066, .012), (.188, .012), (.200, .022), (.200, .050), (.188, .062), (-.058, .062), (-.066, .052)], .033, "gunmetal", "slide", .004)
+    for i in range(7):
+        for x in (.0172, -.0172):
+            m.box((x, -.050 + i * .008, .037), (.0016, .0035, .036), "polymer", "slide")
+    m.box((.0170, .042, .052), (.0014, .052, .018), "polymer", "slide")
+    m.box((.0105, .040, .0625), (.012, .050, .0016), "steel", "slide")
+    m.prism([(.180, .060), (.192, .060), (.190, .072), (.184, .072)], .007, "polymer", "slide", .001)
+    m.box((.0045, .193, .0668), (.0016, .001, .004), "white", "slide")
+    for x in (.0095, -.0095):
+        m.prism([(-.056, .060), (-.038, .060), (-.042, .075), (-.056, .075)], .008, "polymer", "slide", .001, x=x)
+    m.cyl((0, .150, .037), (0, .205, .037), .0095, "steel", "gun", 16)
+    m.cyl((0, .2045, .037), (0, .2062, .037), .0062, "polymer", "gun", 14)
+    # frame, rail, grip
+    m.prism([(-.062, -.012), (.186, -.012), (.190, .004), (.186, .012), (-.066, .012), (-.084, .004), (-.076, -.006)], .029, "polymer", "gun", .003)
+    for i in range(3):
+        m.box((0, .125 + i * .018, -.014), (.027, .008, .004), "polymer", "gun")
+    m.prism([(-.060, -.010), (.010, -.010), (.001, -.040), (-.006, -.062), (-.022, -.133), (-.086, -.128),
+             (-.078, -.085), (-.070, -.045), (-.078, -.012)], .031, "polymer", "gun", .008)
+    for x in (.0165, -.0165):
+        m.prism([(-.058, -.030), (-.012, -.032), (-.030, -.118), (-.074, -.115)], .003, "gunmetal", "gun", .001, x=x)
+    for x in (.018,):
+        m.cyl((x - .002, -.028, -.012), (x + .002, -.028, -.012), .0045, "steel", "gun", 10)
+    m.box((-.0172, .030, .004), (.004, .042, .006), "steel", "gun", bevel=.001)
+    # trigger guard, trigger, hammer
+    for p, q in [((.008, -.012), (.060, -.016)), ((.060, -.016), (.056, -.047)), ((.056, -.047), (.000, -.050))]:
+        m.tube((0, p[0], p[1]), (0, q[0], q[1]), .004, .004, "polymer", "gun", 8)
+    m.prism([(.022, -.012), (.030, -.012), (.026, -.030), (.017, -.037), (.021, -.024)], .007, "steel", "trigger", .001)
+    m.prism([(-.072, .030), (-.062, .030), (-.064, .056), (-.078, .062), (-.080, .052)], .008, "steel", "hammer", .0015)
+    # magazine
+    m.prism([(-.048, -.022), (-.006, -.022), (-.030, -.131), (-.074, -.129)], .020, "steel", "mag", .002)
+    m.prism([(-.084, -.130), (-.020, -.135), (-.022, -.150), (-.086, -.145)], .033, "gunmetal", "mag", .003)
+    m.cyl((0, -.034, -.022), (0, -.012, -.022), .0058, "yellow", "mag", 10)
+    hand(m, (0, -.045, -.068), "gun")
+    hand(m, (-.014, -.024, -.095), "lhand", True)
+    a = weapon_rig("pistol", m, [("slide", (0, .05, .037)), ("mag", (0, -.04, -.09)),
+                                 ("trigger", (0, .026, -.012)), ("hammer", (0, -.068, .032))])
+    common_anims(a)
+    back = (0, -.048, 0)
+    cocked = (34, 0, 0)
+    action(a, "idle_empty", {"gun": [(1, Z), (30, (.7, 0, 0), (0, 0, .004)), (60, Z)],
+                             "slide": [(1, Z, back)], "hammer": [(1, cocked)]})
+    kick = [(1, Z), (3, (14, 0, -2), (0, -.045, .018)), (5, (8, 0, 0), (0, -.025, .008)), (10, Z)]
+    action(a, "fire", {"gun": kick, "slide": [(1, Z), (3, Z, back), (6, Z)], "hammer": [(1, Z), (3, cocked), (6, Z)],
+                       "trigger": [(1, Z), (2, Z, (0, -.007, 0)), (7, Z)]})
+    action(a, "fire_last", {"gun": kick, "slide": [(1, Z), (3, Z, back), (10, Z, back)], "hammer": [(1, Z), (3, cocked), (10, cocked)],
+                            "trigger": [(1, Z), (2, Z, (0, -.007, 0)), (7, Z)]})
+    for empty in (False, True):
+        n = 52 if empty else 44
+        axis = lambda d, extra=(0, 0, 0): (extra[0], -.22 * d + extra[1], -d + extra[2])
+        tilt = ((22, 36, 8), (-.055, .035, .095))
+        k = {"gun": keys(n, (0, Z, Z), (.12, *tilt), (.16, (26, 42, 8), (-.055, .035, .095)), (.20, *tilt),
+                         (.58, (25, 34, 7), (-.055, .035, .10)), (.63, (17, 32, 6), (-.055, .035, .118)), (.68, *tilt),
+                         (.80, (6, -8, 2), Z), (.84 if empty else .86, (12, -4, 0), (0, -.012, .006)), (.94, Z, Z)),
+             # old magazine drops free, a fresh one comes up from the belt
+             "mag": keys(n, (0, Z, Z), (.12, Z, Z), (.20, (4, 0, 0), axis(.07)), (.30, (50, 20, 0), (-.02, -.12, -.60)),
+                         (.31, Z, (-.10, -.12, -.52)), (.47, (0, 0, 0), axis(.12, (-.012, 0, 0))), (.56, Z, axis(.07)),
+                         (.63, Z, Z), (1, Z, Z)),
+             "lhand": keys(n, (0, Z, Z), (.12, Z, (-.03, -.05, -.07)), (.30, Z, (-.088, -.17, -.52)), (.47, Z, axis(.12, (.0, -.01, -.045))),
+                           (.56, Z, axis(.07, (0, -.01, -.05))), (.63, Z, (.012, -.01, -.048)), (.70, Z, (.0, -.02, -.055)), (.88, Z, Z), (1, Z, Z))}
+        if empty:
+            k["slide"] = keys(n, (0, Z, back), (.82, Z, back), (.86, Z, Z), (1, Z, Z))
+            k["hammer"] = [(1, cocked)]
+        action(a, "reload_empty" if empty else "reload", k)
+    save("pistol")
 
 def build_smg():
     reset(); m = Mesh()
-    m.box((0, .09, .025), (.065, .36, .085), "gunmetal", "gun", bevel=.012)
-    m.box((0, .09, .078), (.034, .30, .022), "polymer", "gun", bevel=.004)
-    m.cyl((0, .27, .035), (0, .43, .035), .017, "steel", "gun")
-    m.cyl((0, .28, .035), (0, .38, .035), .028, "polymer", "gun", 8)
-    for i in range(4): m.box((0, .295 + i * .025, .035), (.062, .009, .02), "gunmetal", "gun")
-    m.box((0, -.04, -.07), (.042, .06, .13), "polymer", "gun", rot=(-16, 0, 0), bevel=.01)
-    m.box((0, -.15, .035), (.016, .13, .02), "steel", "gun"); m.box((0, -.14, -.035), (.016, .17, .016), "steel", "gun", rot=(22, 0, 0))
-    m.box((0, -.215, -.005), (.045, .025, .12), "polymer", "gun", bevel=.006)
-    m.box((0, .22, -.06), (.042, .07, .085), "polymer", "gun", bevel=.008)
-    m.box((0, .09, -.09), (.036, .062, .19), "steel", "mag", rot=(10, 0, 0), bevel=.006)
-    m.box((0, .105, -.18), (.044, .07, .02), "polymer", "mag", rot=(10, 0, 0))
-    m.box((0, -.03, .105), (.045, .02, .035), "gunmetal", "gun")
-    m.box((0, .21, .105), (.01, .014, .035), "gunmetal", "gun")
-    m.box((.037, .06, .045), (.012, .05, .016), "steel", "slide")
-    hand(m, (0, -.04, -.07), "gun")
-    hand(m, (0, .22, -.07), "lhand", True)
-    a = weapon_rig("smg", m, [("slide", (0, .06, .045)), ("mag", (0, .09, -.08))])
-    gun_anims(a, 60, .03, 4, "slide"); save("smg")
+    # stamped receiver with top tube
+    m.prism([(-.095, -.012), (.215, -.012), (.225, .004), (.225, .052), (-.080, .052), (-.095, .036)], .048, "gunmetal", "gun", .006)
+    m.cyl((0, -.075, .052), (0, .335, .052), .0185, "gunmetal", "gun", 16)
+    for i in range(3):
+        m.box((.0248, -.04 + i * .09, .008), (.002, .055, .006), "polymer", "gun")
+    # ejection port with reciprocating bolt
+    m.box((.0243, .060, .033), (.0016, .066, .022), "polymer", "gun")
+    m.box((.0252, .062, .033), (.0014, .052, .015), "steel", "bolt")
+    # handguard with vent slots
+    m.prism([(.185, -.030), (.215, -.040), (.320, -.036), (.340, -.014), (.340, .032), (.185, .032)], .056, "polymer", "gun", .010)
+    for i in range(5):
+        for x in (.0285, -.0285):
+            m.box((x, .214 + i * .024, .004), (.002, .010, .030), "gunmetal", "gun")
+    # barrel, lugs, front sight hood
+    m.cyl((0, .335, .020), (0, .430, .020), .0125, "steel", "gun", 14)
+    m.cyl((0, .395, .020), (0, .410, .020), .0165, "gunmetal", "gun", 12)
+    m.cyl((0, .429, .020), (0, .432, .020), .0075, "polymer", "gun", 12)
+    m.prism([(.318, .050), (.336, .050), (.332, .078), (.322, .078)], .012, "gunmetal", "gun", .002)
+    for i in range(12):
+        p, q = math.radians(i * 30), math.radians(i * 30 + 30)
+        m.tube((math.cos(p) * .018, .327, .090 + math.sin(p) * .018), (math.cos(q) * .018, .327, .090 + math.sin(q) * .018), .0035, .0035, "gunmetal", "gun", 6)
+    m.box((0, .327, .088), (.003, .004, .018), "polymer", "gun")
+    # rear drum sight
+    m.prism([(-.060, .068), (-.022, .068), (-.028, .086), (-.054, .086)], .030, "gunmetal", "gun", .003)
+    m.cyl((-.017, -.041, .088), (.017, -.041, .088), .012, "polymer", "gun", 12)
+    # cocking handle on the left of the top tube
+    m.cyl((-.016, .250, .054), (-.046, .250, .058), .006, "gunmetal", "charge", 10)
+    m.ball((-.048, .250, .058), .0095, "polymer", "charge", sub=1)
+    # grip, trigger group
+    m.prism([(-.082, -.012), (.055, -.012), (.045, -.032), (-.075, -.034)], .040, "polymer", "gun", .004)
+    m.prism([(-.058, -.030), (-.008, -.032), (-.030, -.135), (-.082, -.128), (-.070, -.070)], .034, "polymer", "gun", .010)
+    for p, q in [((-.008, -.038), (.044, -.060)), ((.044, -.060), (.050, -.030))]:
+        m.tube((0, p[0], p[1]), (0, q[0], q[1]), .0042, .0042, "polymer", "gun", 8)
+    m.prism([(.006, -.030), (.015, -.030), (.011, -.050), (.003, -.054)], .007, "steel", "trigger", .001)
+    # retracted stock
+    for x in (.020, -.020):
+        m.cyl((x, -.155, .016), (x, -.080, .016), .0055, "steel", "gun", 10)
+    m.prism([(-.170, .042), (-.150, .042), (-.146, -.012), (-.160, -.058), (-.176, -.052), (-.172, -.006)], .036, "polymer", "gun", .006)
+    # curved magazine
+    m.prism([(.070, -.012), (.116, -.012), (.124, -.075), (.142, -.140), (.166, -.196), (.122, -.214),
+             (.098, -.150), (.078, -.082)], .026, "gunmetal", "mag", .004)
+    m.prism([(.120, -.212), (.168, -.193), (.174, -.206), (.125, -.227)], .032, "polymer", "mag", .002)
+    for x in (.0136, -.0136):
+        m.prism([(.088, -.040), (.100, -.040), (.140, -.180), (.129, -.184)], .0016, "steel", "mag", 0, x=x)
+    hand(m, (0, -.045, -.070), "gun")
+    hand(m, (0, .255, -.062), "lhand", True)
+    a = weapon_rig("smg", m, [("bolt", (0, .06, .033)), ("charge", (-.03, .25, .055)), ("mag", (0, .095, -.02)), ("trigger", (0, .010, -.030))])
+    common_anims(a)
+    action(a, "fire", {"gun": [(1, Z), (2, (3.5, 0, 1.2), (0, -.028, .004)), (4, (1.5, 0, -.8), (0, -.012, 0)), (7, Z)],
+                       "bolt": [(1, Z), (2, Z, (0, -.050, 0)), (4, Z)],
+                       "trigger": [(1, Z), (2, Z, (0, -.006, 0)), (6, Z)]})
+    grab = (-.005, -.145, -.075)     # left hand on the magazine
+    pulled = (0, -.01, -.14)
+    handle = (-.075, -.010, .125)    # left hand on the cocking handle
+    for empty in (False, True):
+        n = 72 if empty else 60
+        e = (lambda t: t * 60 / 72) if empty else (lambda t: t)
+        tilt = ((16, 38, 10), (-.055, .02, .105))
+        gun = [(0, Z, Z), (e(.13), *tilt), (e(.22), (19, 43, 11), (-.055, .02, .105)), (e(.62), *tilt),
+               (e(.72), (11, 34, 8), (-.055, .02, .13)), (e(.78), *tilt)]
+        mag = [(0, Z, Z), (e(.18), Z, Z), (e(.28), (-12, 0, 0), pulled), (e(.40), (40, 30, 0), (-.06, -.05, -.62)),
+               (e(.41), Z, (-.14, -.10, -.55)), (e(.60), (-16, 0, 0), (-.01, .0, -.17)), (e(.70), (-10, 0, 0), (0, .0, -.04)),
+               (e(.75), Z, Z), (1, Z, Z)]
+        add = lambda a_, b_: tuple(x + y for x, y in zip(a_, b_))
+        lh = [(0, Z, Z), (e(.15), Z, grab), (e(.18), Z, grab), (e(.28), Z, add(grab, pulled)), (e(.41), Z, add(grab, (-.14, -.10, -.55))),
+              (e(.60), Z, add(grab, (-.01, 0, -.17))), (e(.70), Z, add(grab, (0, 0, -.04))), (e(.75), Z, grab)]
+        k = {}
+        if empty:
+            gun += [(.72, (8, -14, 6), (-.01, 0, .02)), (.80, (10, 20, 4), (0, 0, .02)), (.88, (4, 4, 0), (0, -.025, .01)), (1, Z, Z)]
+            lh += [(.72, Z, handle), (.80, Z, add(handle, (0, -.085, 0))), (.83, Z, add(handle, (0, -.085, 0))),
+                   (.86, Z, add(handle, (-.04, -.06, -.02))), (1, Z, Z)]
+            k["charge"] = keys(n, (0, Z, Z), (.72, Z, Z), (.80, Z, (0, -.085, 0)), (.83, Z, (0, -.085, 0)), (.86, Z, Z), (1, Z, Z))
+            k["bolt"] = keys(n, (0, Z, (0, -.05, 0)), (.72, Z, (0, -.05, 0)), (.83, Z, (0, -.05, 0)), (.86, Z, Z), (1, Z, Z))
+        else:
+            gun += [(.92, Z, Z), (1, Z, Z)]
+            lh += [(.92, Z, Z), (1, Z, Z)]
+        k.update({"gun": keys(n, *gun), "mag": keys(n, *mag), "lhand": keys(n, *lh)})
+        action(a, "reload_empty" if empty else "reload", k)
+    save("smg")
 
 def shell(m, c, bone):
     """A 12 gauge cartridge lying along +Y."""
@@ -560,22 +652,101 @@ def shotgun_anims(a):
     action(a, "raise", {"gun": [(1, (-45, 0, 0), (0, -.08, -.25)), (12, z)]})
 
 def build_arc():
+    """Coil rifle: twin accelerator rails, venting shroud and a twist-lock cell."""
     reset(); m = Mesh()
-    m.box((0, .07, .025), (.085, .30, .11), "teal", "gun", bevel=.025)
-    m.box((0, .06, .09), (.05, .22, .03), "gunmetal", "gun", bevel=.008)
-    for x in (.032, -.032):
-        m.box((x, .33, .035), (.02, .25, .035), "steel", "gun", bevel=.006)
-    m.cyl((0, .22, .035), (0, .42, .035), .012, "arc", "gun", 8)
-    for i in range(4): m.cyl((0, .24 + i * .055, .035), (0, .255 + i * .055, .035), .045 - i * .004, "gunmetal", "gun", 14)
-    m.box((0, -.04, -.07), (.045, .065, .13), "polymer", "gun", rot=(-16, 0, 0), bevel=.01)
-    m.box((0, -.15, .01), (.06, .14, .085), "gunmetal", "gun", bevel=.02, taper=.8)
-    m.cyl((0, .06, -.05), (0, .16, -.05), .042, "gunmetal", "mag", 12)
-    for i in range(3): m.cyl((0, .075 + i * .03, -.05), (0, .088 + i * .03, -.05), .046, "arc", "mag", 12)
-    for x in (.044, -.044): m.box((x, .06, .035), (.004, .18, .018), "arc", "gun")
-    hand(m, (0, -.04, -.07), "gun")
-    hand(m, (0, .22, -.05), "lhand", True)
-    a = weapon_rig("arcrifle", m, [("mag", (0, .11, -.05))])
-    gun_anims(a, 66, .05, 6); save("arcrifle")
+    m.prism([(-.075, -.025), (.150, -.030), (.215, .000), (.215, .060), (.150, .085), (-.040, .085), (-.095, .050)], .074, "teal", "gun", .012)
+    m.prism([(-.030, .084), (.140, .084), (.115, .100), (-.012, .100)], .040, "gunmetal", "gun", .004)
+    m.box((0, .062, .1005), (.010, .085, .002), "arc", "gun")
+    m.prism([(-.030, .098), (-.004, .098), (-.008, .122), (-.026, .122)], .026, "gunmetal", "gun", .003)
+    m.cyl((0, -.0305, .113), (0, -.024, .113), .0075, "arc", "gun", 10)
+    # accelerator rails, core and coils
+    for z in (.060, .002):
+        m.prism([(.200, z - .008), (.455, z - .006), (.470, z), (.455, z + .006), (.200, z + .008)], .030, "steel", "gun", .003)
+    m.cyl((0, .205, .031), (0, .440, .031), .0075, "arc", "gun", 10)
+    for i in range(5):
+        y = .232 + i * .043
+        for p in range(14):
+            a0, a1 = math.radians(p * 360 / 14), math.radians((p + 1) * 360 / 14)
+            r = .034 - i * .0022
+            m.tube((math.cos(a0) * r, y, .031 + math.sin(a0) * r), (math.cos(a1) * r, y, .031 + math.sin(a1) * r), .0058, .0058, "gunmetal", "gun", 6)
+    # hinged heat vents
+    for side, x in (("L", -1), ("R", 1)):
+        m.prism([(.010, .020), (.130, .020), (.118, .072), (.022, .072)], .007, "gunmetal", "vent" + side, .002, x=x * .041)
+        for i in range(4):
+            m.box((x * .045, .037 + i * .024, .046), (.002, .007, .036), "orange", "vent" + side)
+        m.box((x * .0375, .070, .046), (.002, .100, .030), "arc", "gun")
+    # grip, trigger, stock
+    m.prism([(-.062, -.025), (-.008, -.028), (-.030, -.138), (-.086, -.130), (-.074, -.065)], .036, "polymer", "gun", .010)
+    for p, q in [((-.008, -.040), (.040, -.056)), ((.040, -.056), (.048, -.028))]:
+        m.tube((0, p[0], p[1]), (0, q[0], q[1]), .0045, .0045, "gunmetal", "gun", 8)
+    m.prism([(.006, -.028), (.015, -.028), (.011, -.048), (.003, -.052)], .007, "steel", "trigger", .001)
+    m.prism([(-.085, .048), (-.175, .040), (-.190, -.070), (-.150, -.074), (-.125, -.016), (-.085, -.005)], .040, "gunmetal", "gun", .010)
+    m.box((0, -.188, -.016), (.044, .014, .105), "polymer", "gun", bevel=.005)
+    # power cell
+    m.cyl((0, .058, -.062), (0, .168, -.062), .034, "gunmetal", "mag", 14)
+    for i in range(4):
+        m.cyl((0, .072 + i * .024, -.062), (0, .083 + i * .024, -.062), .0375, "arc", "mag", 14)
+    m.cyl((0, .042, -.062), (0, .058, -.062), .027, "steel", "mag", 12)
+    for x in (.030, -.030):
+        m.box((x, .113, -.062), (.012, .122, .010), "steel", "mag", bevel=.002)
+    m.box((0, .115, -.030), (.040, .130, .012), "polymer", "gun", bevel=.003)
+    hand(m, (0, -.048, -.072), "gun")
+    hand(m, (0, .250, -.052), "lhand", True)
+    a = weapon_rig("arcrifle", m, [("mag", (0, .11, -.062)), ("ventL", (-.041, .07, .02)), ("ventR", (.041, .07, .02)), ("trigger", (0, .01, -.028))])
+    common_anims(a)
+    flick = lambda d: {"ventL": [(1, Z), (3, (0, -d, 0)), (12, Z)], "ventR": [(1, Z), (3, (0, d, 0)), (12, Z)]}
+    action(a, "fire", dict(gun=[(1, Z), (3, (7, 0, 0), (0, -.06, .008)), (8, (-1.5, 0, 0), (0, -.01, 0)), (13, Z)],
+                           trigger=[(1, Z), (2, Z, (0, -.006, 0)), (8, Z)], **flick(28)))
+    n = 66
+    tilt = ((16, -40, 14), (-.065, .02, .10))
+    grab = (-.005, -.138, -.045)
+    add = lambda p, q: tuple(x + y for x, y in zip(p, q))
+    twist = (0, 75, 0)
+    drop = (0, 0, -.09)
+    cell = [(0, Z, Z), (.18, Z, Z), (.24, twist, Z), (.31, twist, drop), (.42, (30, 120, 0), (-.05, -.05, -.62)),
+            (.43, twist, (-.14, -.10, -.55)), (.60, twist, (0, 0, -.12)), (.67, twist, Z), (.73, Z, Z), (1, Z, Z)]
+    lh = [(0, Z, Z), (.15, Z, grab), (.24, (0, 40, 0), grab), (.31, (0, 40, 0), add(grab, drop)), (.43, Z, add(grab, (-.14, -.10, -.55))),
+          (.60, (0, 40, 0), add(grab, (0, 0, -.12))), (.67, (0, 40, 0), grab), (.73, Z, grab), (.90, Z, Z), (1, Z, Z)]
+    gun = [(0, Z, Z), (.14, *tilt), (.66, *tilt), (.71, (22, -40, 14), (-.065, .02, .115)), (.78, (4, -6, 2), Z),
+           (.82, (5, 2, -2), (.004, -.006, 0)), (.85, (3, -2, 2), (-.004, 0, 0)), (.88, (5, 1, -1), (.003, -.004, 0)), (.94, Z, Z), (1, Z, Z)]
+    vent = lambda s_: keys(n, (0, Z, Z), (.08, Z, Z), (.16, (0, s_ * 55, 0), Z), (.74, (0, s_ * 55, 0), Z), (.79, (0, -s_ * 4, 0), Z), (.84, Z, Z), (1, Z, Z))
+    action(a, "reload", {"gun": keys(n, *gun), "mag": keys(n, *cell), "lhand": keys(n, *lh), "ventL": vent(-1), "ventR": vent(1)})
+    save("arcrifle")
+
+def build_pipe():
+    """Burst water main: riser, flanges, valve wheel and a torn mouth. Wall at y = 0, water leaves toward +Y."""
+    reset(); m = Mesh(); random.seed(21)
+    r = .125
+    m.cyl((0, .17, 0), (0, .17, 1.72), r, "rust", sides=20)
+    pts = [(0, .17, 1.72)]
+    for i in range(1, 7):
+        t = math.radians(i * 15)
+        pts.append((0, .17 + .20 * (1 - math.cos(t)), 1.72 + .20 * math.sin(t)))
+    for p, q in zip(pts, pts[1:]):
+        m.cyl(p, q, r, "rust", sides=20)
+        m.ball(q, r * .995, "rust", sub=2, smooth=False)
+    mouth_y, z = .50, pts[-1][2]
+    m.cyl(pts[-1], (0, mouth_y, z), r, "rust", sides=20)
+    m.cyl((0, mouth_y - .004, z), (0, mouth_y + .001, z), r * .8, "polymer", sides=20)
+    for i in range(14):  # torn edge
+        a = i * 2 * math.pi / 14
+        tip = (math.cos(a) * r * 1.12, mouth_y + random.uniform(.015, .085), z + math.sin(a) * r * 1.12)
+        m.tube((math.cos(a) * r * .94, mouth_y - .01, z + math.sin(a) * r * .94), tip, .028, .002, "rust", sides=5, caps="flat", smooth=False)
+    for height in (.25, 1.05, 1.66):  # bolted flanges
+        m.cyl((0, .17, height - .03), (0, .17, height + .03), r * 1.38, "gunmetal", sides=20)
+        for i in range(8):
+            a = i * math.pi / 4
+            c = (math.cos(a) * r * 1.2, .17 + math.sin(a) * r * 1.2, height)
+            m.cyl((c[0], c[1], height - .045), (c[0], c[1], height + .045), .014, "steel", sides=6)
+        m.box((0, .035, height - .09), (.36, .07, .05), "gunmetal", bevel=.008)
+    m.cyl((0, .17, 1.35), (0, .41, 1.35), .025, "steel", sides=10)
+    for i in range(16):
+        p, q = i * math.pi / 8, (i + 1) * math.pi / 8
+        m.tube((math.cos(p) * .13, .41, 1.35 + math.sin(p) * .13), (math.cos(q) * .13, .41, 1.35 + math.sin(q) * .13), .016, .016, "red", sides=6)
+    for i in range(3):
+        p = i * 2 * math.pi / 3 + .4
+        m.tube((0, .41, 1.35), (math.cos(p) * .13, .41, 1.35 + math.sin(p) * .13), .011, .011, "red", sides=6)
+    static("pipe", m)
 
 def build_tether():
     """The mag-tether: a salvaged crane electromagnet that grabs and hurls junk."""
@@ -755,3 +926,4 @@ if __name__ == "__main__":
     build_mite()
     build_pistol(); build_smg(); build_shotgun(); build_arc(); build_tether(); build_wrench()
     build_props()
+    build_pipe()

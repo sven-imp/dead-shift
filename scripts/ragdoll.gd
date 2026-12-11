@@ -18,6 +18,9 @@ var bodies: Array = []
 
 func start(_owner: Node, model: Node3D, velocity: Vector3, hit_bone: String) -> void:
 	var skeleton: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	if skeleton.find_bone("head") < 0:
+		_start_mite(skeleton, velocity)
+		return
 	var size := 1.2 if skeleton.get_bone_global_rest(skeleton.find_bone("head")).origin.y > 1.75 else 1.0
 	simulator = PhysicalBoneSimulator3D.new()
 	skeleton.add_child(simulator)
@@ -61,3 +64,57 @@ func start(_owner: Node, model: Node3D, velocity: Vector3, hit_bone: String) -> 
 		pb.linear_velocity = velocity
 	if struck:
 		struck.linear_velocity = velocity * 2.2
+
+## The parasite: a round body with six loosely jointed legs.
+func _start_mite(skeleton: Skeleton3D, velocity: Vector3) -> void:
+	simulator = PhysicalBoneSimulator3D.new()
+	skeleton.add_child(simulator)
+	for i in skeleton.get_bone_count():
+		var bone := skeleton.get_bone_name(i)
+		if bone != "body" and not bone.begins_with("leg"):
+			continue
+		var rest := skeleton.get_bone_global_rest(i)
+		var shape: Shape3D
+		var offset := Transform3D()
+		var pb := PhysicalBone3D.new()
+		pb.name = "pb_" + bone
+		pb.bone_name = bone
+		if bone == "body":
+			var ball := SphereShape3D.new()
+			ball.radius = 0.12
+			shape = ball
+			pb.mass = 3.0
+		else:
+			# the capsule runs from the hip out to the foot (bone space)
+			var side := 1.0 if rest.origin.x > 0.0 else -1.0
+			var foot := Vector3(side * 0.37, 0.0, rest.origin.z * 2.1)
+			var along := rest.basis.inverse() * (foot - rest.origin)
+			var length := along.length()
+			var capsule := CapsuleShape3D.new()
+			capsule.radius = 0.028
+			capsule.height = length
+			shape = capsule
+			var turn := Basis(Quaternion(Vector3.UP, along.normalized()))
+			offset = Transform3D(turn, along * 0.5)
+			pb.mass = 0.35
+		pb.collision_layer = Defs.L_RAGDOLL
+		pb.collision_mask = Defs.L_WORLD | Defs.L_PROP
+		pb.friction = 0.9
+		pb.angular_damp = 1.5
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		pb.add_child(cs)
+		pb.body_offset = offset
+		if bone != "body":
+			var half: float = (shape as CapsuleShape3D).height / 2.0
+			pb.joint_offset = Transform3D(Basis(Vector3(0, 0, 1), PI / 2.0), Vector3(0, -half, 0))
+			pb.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
+			pb.set("joint_constraints/swing_span", 55.0)
+			pb.set("joint_constraints/twist_span", 20.0)
+		simulator.add_child(pb)
+		pb.add_to_group("ragdoll_bones")
+		bodies.append(pb)
+	simulator.physical_bones_start_simulation()
+	for pb in bodies:
+		pb.linear_velocity = velocity
+		pb.angular_velocity = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))

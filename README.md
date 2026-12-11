@@ -32,8 +32,11 @@ If it runs slowly, turn off **High quality graphics** in the pause menu.
   (950, only source of the Arc Rifle), perks and the Overcharger (5000).
 - Start the generator in the Workshop to power Plated Vest, Quick Hands and the
   Overcharger. Second Wind (start room) needs no power.
-- Sawblades cut through lines of infected; barrels explode (shoot or throw them).
-- Dead infected become physics ragdolls (Jolt); explosions throw them around.
+- Sawblades cut through lines of infected; barrels explode (shoot or throw them),
+  with a fireball, smoke, debris, a scorch mark and camera shake.
+- Dead infected and mites become physics ragdolls (Jolt) and bleed onto the street;
+  explosions throw them around.
+- The pistol and SMG eject brass; they and the Arc Rifle have separate reload animations.
 - The shotgun loads shell by shell, and you can fire partway through a reload.
 - Aim for the head: body kills can release the parasite, which then hunts you.
 - An armoured brute arrives every 5th round.

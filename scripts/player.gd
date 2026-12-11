@@ -4,6 +4,8 @@ extends CharacterBody3D
 const WALK := 4.4
 const SPRINT := 6.8
 const EYE := 1.62
+# ejection port of each case-throwing gun, in view-model space (the arc rifle is caseless)
+const EJECT_PORTS := {"pistol": Vector3(0.022, 0.052, -0.042), "smg": Vector3(0.028, 0.033, -0.062)}
 
 var game
 var camera: Camera3D
@@ -39,6 +41,7 @@ var _flash: OmniLight3D
 var _flash_t := 0.0
 var _hum: AudioStreamPlayer
 var _invuln := 0.0
+var _shake := 0.0
 
 func _ready() -> void:
 	collision_layer = Defs.L_PLAYER
@@ -52,7 +55,7 @@ func _ready() -> void:
 	add_child(cs)
 	camera = Camera3D.new()
 	camera.fov = 78
-	camera.near = 0.03
+	camera.near = 0.01
 	camera.far = 400
 	camera.position.y = EYE
 	add_child(camera)
@@ -66,9 +69,17 @@ func _ready() -> void:
 	flashlight.visible = false
 	camera.add_child(flashlight)
 	_holder = Node3D.new()
-	_holder.position = Vector3(0.12, -0.125, -0.23)
+	_holder.position = Vector3(0.11, -0.108, -0.27)
 	_holder.scale = Vector3.ONE * 0.62
 	camera.add_child(_holder)
+	# a soft key light that only touches the view model (render layer 2)
+	var fill := OmniLight3D.new()
+	fill.position = Vector3(-0.15, 0.25, 0.05)
+	fill.omni_range = 1.4
+	fill.light_energy = 0.55
+	fill.light_color = Color(0.85, 0.9, 1.0)
+	fill.light_cull_mask = 2
+	camera.add_child(fill)
 	_flash = OmniLight3D.new()
 	_flash.light_color = Color(1.0, 0.7, 0.35)
 	_flash.omni_range = 7
@@ -112,24 +123,30 @@ func _equip(model_name: String) -> void:
 	if not _views.has(model_name):
 		var v: Node3D = PBR.spawn(model_name)
 		_holder.add_child(v)
-		for mi in v.find_children("*", "MeshInstance3D", true, false):
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		PBR.viewmodel(v)
 		var ap: AnimationPlayer = v.find_children("*", "AnimationPlayer", true, false)[0]
-		for a in ["idle", "hold"]:
+		for a in ["idle", "hold", "idle_empty"]:
 			if ap.has_animation(a):
 				ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 		_views[model_name] = v
 	_view = _views[model_name]
 	_view.visible = true
 	_anim = _view.find_children("*", "AnimationPlayer", true, false)[0]
+	_anim.clear_queue()
 	_play("raise")
 
 func _play(name: String, speed := 1.0) -> void:
 	if _anim.has_animation(name):
 		_anim.stop()
 		_anim.play(name, -1, speed)
-		if name != "idle" and name != "hold":
-			_anim.queue("idle")
+		if name != "idle" and name != "hold" and name != "idle_empty" and name != "fire_last":
+			_anim.queue(_idle_name())
+
+## A pistol with nothing left keeps its slide locked back.
+func _idle_name() -> String:
+	if mode == "gun" and _melee <= 0 and _anim.has_animation("idle_empty") and slots[slot].mag == 0:
+		return "idle_empty"
+	return "idle"
 
 func switch_to(index: int) -> void:
 	if _melee > 0 or index >= slots.size() or (mode == "gun" and index == slot):
@@ -212,6 +229,9 @@ func add_perk(p: String) -> void:
 		health = 200.0
 	Sfx.play("powerup")
 	game.hud.banner(Defs.PERKS[p].name.to_upper(), Defs.PERKS[p].color.lightened(0.3))
+
+func shake(amount: float) -> void:
+	_shake = minf(1.0, maxf(_shake, amount))
 
 func earn(n: int) -> void:
 	points += n
@@ -308,14 +328,16 @@ func _physics_process(delta: float) -> void:
 
 	rotation.y = yaw
 	_kick = lerpf(_kick, 0.0, minf(1.0, delta * 8.0))
-	camera.rotation = Vector3(pitch, 0, _kick * 0.3)
+	_shake = maxf(0.0, _shake - delta * 1.8)
+	var jolt := _shake * _shake * 0.09
+	camera.rotation = Vector3(pitch + randf_range(-jolt, jolt), randf_range(-jolt, jolt), _kick * 0.3 + randf_range(-jolt, jolt))
 	var moving := Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and moving > 0.5:
 		_bob += delta * moving * 1.8
 	camera.position.y = EYE + sin(_bob * 2.0) * 0.025
 	var sprint_pose := Vector3(0.25, 0.55, 0) if sprinting and mode == "gun" and _melee <= 0 else Vector3.ZERO
 	_holder.rotation = _holder.rotation.lerp(sprint_pose, minf(1.0, delta * 10))
-	_holder.position = Vector3(0.12 + cos(_bob) * 0.006, -0.125 - absf(sin(_bob)) * 0.008, -0.23)
+	_holder.position = Vector3(0.11 + cos(_bob) * 0.006, -0.108 - absf(sin(_bob)) * 0.008, -0.27)
 
 	_weapons(delta, sprinting)
 	_interact()
@@ -343,6 +365,8 @@ func _weapons(delta: float, sprinting: bool) -> void:
 			var take: int = mini(stat(w, "mag") - w.mag, w.reserve)
 			w.mag += take
 			w.reserve -= take
+			_anim.clear_queue()
+			_play("idle")
 		return
 	var auto: bool = Defs.WEAPONS[w.id].auto
 	var trigger := Input.is_action_pressed("fire") if auto else Input.is_action_just_pressed("fire")
@@ -366,8 +390,10 @@ func reload() -> void:
 	if perks.has("hands"):
 		time *= 0.5
 	_reloading = time
-	var length := _anim.get_animation("reload").length
-	_play("reload", length / time)
+	var clip := "reload_empty" if w.mag == 0 and _anim.has_animation("reload_empty") else "reload"
+	_anim.clear_queue()
+	_play(clip, _anim.get_animation(clip).length / time)
+	_anim.clear_queue()
 	Sfx.play("reload", -2.0, 1.4 / time)
 
 func _shell_anim(name: String, time: float) -> float:
@@ -420,8 +446,12 @@ func fire() -> void:
 	var d: Dictionary = Defs.WEAPONS[w.id]
 	w.mag -= 1
 	_cool = d.delay
-	var fire_len := _anim.get_animation("fire").length
-	_play("fire", maxf(1.0, fire_len / d.delay))
+	var clip := "fire_last" if w.mag == 0 and _anim.has_animation("fire_last") else "fire"
+	_anim.clear_queue()
+	_play(clip, maxf(1.0, _anim.get_animation(clip).length / d.delay))
+	if EJECT_PORTS.has(w.id):
+		var port: Vector3 = EJECT_PORTS[w.id]
+		game.fx.casing(camera.global_transform * Transform3D(Basis(), _holder.position + port * _holder.scale.x), velocity, w.id == "pistol")
 	Sfx.play(d.sound, -3.0, randf_range(0.95, 1.05) * (0.85 if w.upgraded else 1.0))
 	if d.has("shells"):
 		get_tree().create_timer(0.3, false).timeout.connect(func(): Sfx.play("pump", -2.0))
@@ -448,7 +478,7 @@ func fire() -> void:
 					hits[z] = [0.0, false, dir]
 				hits[z][0] += stat(w, "damage")
 				hits[z][1] = hits[z][1] or head
-				game.blood(r.position, head)
+				game.blood(r.position, head, dir)
 			elif c is PhysProp:
 				c.hit_by_bullet(dir)
 			else:
@@ -477,8 +507,8 @@ func _arc_chain(from: Vector3, hits: Dictionary, dmg: float) -> void:
 			game.tracer(from, p, Color(0.3, 1.0, 0.4), 0.02)
 			count += 1
 
-func raycast(from: Vector3, dir: Vector3, dist: float, mask := Defs.L_WORLD | Defs.L_PROP | Defs.L_HITBOX) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * dist, mask)
+func raycast(from: Vector3, dir: Vector3, dist: float, mask := Defs.L_WORLD | Defs.L_PROP | Defs.L_HITBOX, skip: Array[RID] = []) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * dist, mask, skip)
 	q.collide_with_areas = true
 	return get_world_3d().direct_space_state.intersect_ray(q)
 
@@ -504,7 +534,7 @@ func _melee_strike() -> void:
 			best = z
 			best_d = flat.length()
 	if best:
-		game.blood(best.global_position + Vector3(0, best.center_height() + 0.3, 0), true)
+		game.blood(best.global_position + Vector3(0, best.center_height() + 0.3, 0), true, fwd)
 		best.damage(150.0, "melee", false, fwd)
 		game.hud.hitmarker(best.dead)
 		Sfx.play("headshot")
@@ -532,16 +562,21 @@ func _tether(delta: float) -> void:
 		if held.exploded:
 			_drop_held()
 			return
-		var target: Vector3 = camera.global_transform * Vector3(0.12, -0.28, -1.7)
-		target.y = maxf(target.y, 0.35)
+		# bulky junk is carried further out and lower so you can see past it
+		var bulk := held.bulk()
+		var target: Vector3 = camera.global_transform * Vector3(0.12 + bulk * 0.25, -0.28 - bulk * 0.3, -1.7 - bulk * 0.7)
+		target.y = maxf(target.y, held.half_height() + 0.08)
 		held.linear_velocity = (target - held.global_position) * 14.0
 		held.angular_velocity = held.angular_velocity.lerp(Vector3.ZERO, minf(1.0, delta * 8))
 		if Input.is_action_just_pressed("fire") and _cool <= 0:
 			var p := held
 			_drop_held()
 			var fwd := -camera.global_transform.basis.z
-			var aim := raycast(camera.global_position, fwd, 60.0)
+			var aim := raycast(camera.global_position, fwd, 60.0, Defs.L_WORLD | Defs.L_PROP | Defs.L_HITBOX, [p.get_rid()])
 			var point: Vector3 = aim.position if aim else camera.global_position + fwd * 30.0
+			# never aim back at ourselves when something is closer than the held object
+			if (point - camera.global_position).dot(fwd) < 4.0:
+				point = camera.global_position + fwd * 4.0
 			p.launch((point - p.global_position).normalized() * 25.0)
 			_play("fire")
 			_cool = 0.45
@@ -559,6 +594,7 @@ func _tether(delta: float) -> void:
 		if p:
 			held = p
 			p.grab()
+			add_collision_exception_with(p)
 			_play("hold")
 			_hum.play()
 			Sfx.play("grab")
@@ -582,8 +618,13 @@ func _tether(delta: float) -> void:
 
 func _drop_held() -> void:
 	if held:
+		var p := held
 		held.release()
 		held = null
+		# let it clear our body before it can bump into us again
+		get_tree().create_timer(0.4, false).timeout.connect(func():
+			if is_instance_valid(p) and held != p:
+				remove_collision_exception_with(p))
 	if _hum:
 		_hum.stop()
 

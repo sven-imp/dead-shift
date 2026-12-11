@@ -5,11 +5,13 @@ render_mode fog_disabled;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 color : source_color;
 uniform float strength = 3.0;
+uniform float z_clip = 1.0;
 
 varying vec3 local_pos;
 
 void vertex() {
 	local_pos = VERTEX;
+	Z_CLIP_SCALE = z_clip;
 }
 
 void fragment() {

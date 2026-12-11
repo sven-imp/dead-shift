@@ -19,6 +19,8 @@ const SHADED := {
 	"arc": ["energy", {"color": Color(0.2, 1.0, 0.3), "strength": 2.8}],
 }
 
+const VIEW_DEPTH := 0.12
+
 static var _cache := {}
 
 static func spawn(name: String) -> Node3D:
@@ -69,6 +71,22 @@ static func material(src: Material) -> Material:
 		out = m
 	_cache[key] = out
 	return out
+
+## First-person models keep their shape but are depth-squashed toward the lens,
+## so they never poke into walls, zombies or held junk.
+static func viewmodel(node: Node3D) -> void:
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.extra_cull_margin = 2.0
+		mi.set_layer_mask_value(2, true)
+		for s in mi.mesh.get_surface_count():
+			var m: Material = mi.get_active_material(s).duplicate()
+			if m is BaseMaterial3D:
+				m.use_z_clip_scale = true
+				m.z_clip_scale = VIEW_DEPTH
+			elif m is ShaderMaterial:
+				m.set_shader_parameter("z_clip", VIEW_DEPTH)
+			mi.set_surface_override_material(s, m)
 
 ## Swaps every surface for the dissolve shader and returns the new materials.
 static func make_dissolvable(node: Node) -> Array:
