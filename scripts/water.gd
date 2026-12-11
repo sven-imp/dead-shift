@@ -11,10 +11,12 @@ var _rings := PackedVector4Array()
 var _next := 0
 var _tick := 0.0
 var _clock := 0.0
+var _ragged := 0.0
 
 func setup(p_game, p_area: Vector2, ragged: float, depth_color: Color) -> void:
 	game = p_game
 	area = p_area
+	_ragged = ragged
 	var plane := PlaneMesh.new()
 	plane.size = p_area
 	mesh = plane
@@ -33,6 +35,17 @@ func setup(p_game, p_area: Vector2, ragged: float, depth_color: Color) -> void:
 func contains(p: Vector3) -> bool:
 	var d := p - global_position
 	return absf(d.x) < area.x * 0.45 and absf(d.z) < area.y * 0.45 and d.y < 0.4
+
+## Is there visible water at this spot? Puddles have ragged, inset edges.
+func surface_at(p: Vector3) -> bool:
+	var d := p - global_position
+	var inset := 0.7 if _ragged > 0.0 else 0.0
+	return absf(d.x) < area.x * 0.5 - inset and absf(d.z) < area.y * 0.5 - inset
+
+func closest(p: Vector3) -> Vector3:
+	var half := area * 0.4
+	return Vector3(clampf(p.x, global_position.x - half.x, global_position.x + half.x), global_position.y,
+		clampf(p.z, global_position.z - half.y, global_position.z + half.y))
 
 func ring(p: Vector3, strength: float) -> void:
 	_rings[_next] = Vector4(p.x, p.z, _clock, strength)

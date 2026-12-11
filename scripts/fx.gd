@@ -70,7 +70,7 @@ func burst(pos: Vector3, mat: Material, amount: int, life: float, opts: Dictiona
 	p.color_ramp = ramp
 	add_child(p)
 	p.global_position = pos
-	p.emitting = true
+	p.restart()   # "emitting = true" alone drops most of a one-shot burst
 	get_tree().create_timer(life * 1.3 + 0.1, false).timeout.connect(p.queue_free)
 	return p
 
@@ -136,14 +136,26 @@ func pool(pos: Vector3, size: float) -> void:
 		mark(hit.position, hit.normal, size, Color(0.24, 0.004, 0.002, 0.95), 25.0, 0.15)
 
 # ------------------------------------------------------------------ casings
-func casing(from: Transform3D, inherit: Vector3, small: bool) -> void:
+func casing(from: Transform3D, inherit: Vector3, kind: String) -> void:
 	var c := Casing.new()
 	add_child(c)
-	c.setup(from, inherit, small)
+	c.setup(from, inherit, kind)
 	casings = casings.filter(func(x): return is_instance_valid(x))
 	casings.append(c)
 	if casings.size() > MAX_CASINGS:
 		casings.pop_front().queue_free()
+
+# ------------------------------------------------------------------ water
+## A bullet or blast breaking a water surface.
+func splash(pos: Vector3, strength := 1.0) -> void:
+	var foam := _mat("soft", Color(0.78, 0.88, 0.9), true)
+	# a thin column that falls back, plus a crown of droplets
+	burst(pos, foam, int(16 * strength), 0.5, {"spread": 6.0, "speed": [1.0, 3.2 * strength], "size": 0.1 * strength,
+		"grow": [1.0, 0.5], "colors": [Color(1, 1, 1, 0.75), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)]})
+	burst(pos, foam, int(16 * strength), 0.5, {"spread": 48.0, "speed": [0.8, 2.4 * strength], "size": 0.045,
+		"grow": [1.0, 0.6], "colors": [Color.WHITE, Color(1, 1, 1, 0)]})
+	burst(pos + Vector3(0, 0.05, 0), foam, 4, 0.35, {"spread": 80.0, "speed": [0.1, 0.4], "gravity": Vector3.ZERO,
+		"size": 0.22 * strength, "grow": [0.6, 1.6], "colors": [Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)]})
 
 # ------------------------------------------------------------------ explosion
 func explosion(pos: Vector3, radius: float) -> void:

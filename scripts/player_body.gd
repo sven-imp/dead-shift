@@ -1,0 +1,50 @@
+class_name PlayerBody
+extends Node3D
+## The legs you see when you look down. The upper body is only drawn into shadows.
+
+const LAYER := 3          # render layer, so the flashlight can skip our own shadow
+const BACK := 0.3         # metres behind the eyes
+
+var _model: Node3D
+var _anim: AnimationPlayer
+var _angle := 0.0
+
+func _ready() -> void:
+	position = Vector3(0, 0, BACK)
+	_model = PBR.spawn("player")
+	_model.rotation.y = PI
+	add_child(_model)
+	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		mi.layers = 1 << (LAYER - 1)
+		mi.extra_cull_margin = 1.0
+		if mi.name == "upper":
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_anim = _model.find_children("*", "AnimationPlayer", true, false)[0]
+	for a in ["idle", "walk", "run"]:
+		_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+	_anim.play("idle")
+
+func animation() -> String:
+	return _anim.current_animation if _anim.current_animation != "" else _anim.assigned_animation
+
+## local: our velocity in the player's own space (-Z is forward)
+func move(local: Vector3, on_floor: bool, delta: float) -> void:
+	var speed := Vector2(local.x, local.z).length()
+	var want := "idle"
+	var rate := 1.0
+	var angle := 0.0
+	if not on_floor:
+		want = "jump"
+	elif speed > 0.5:
+		want = "run" if speed > 5.4 else "walk"
+		rate = speed / (5.2 if want == "run" else 2.4)
+		var backwards := local.z > speed * 0.35
+		var d := -local if backwards else local
+		angle = clampf(atan2(d.x, -d.z), -1.1, 1.1)
+		if backwards:
+			rate = -rate
+	_angle = lerp_angle(_angle, angle, minf(1.0, delta * 10.0))
+	_model.rotation.y = PI - _angle
+	if _anim.assigned_animation != want:
+		_anim.play(want, 0.15)
+	_anim.speed_scale = rate

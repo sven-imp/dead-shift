@@ -6,6 +6,8 @@ var level: Level
 var player: Player
 var hud: HUD
 var fx: FX
+var menu_scene: MenuScene
+static var skip_title := false
 var round_num := 0
 var running := false
 var over := false
@@ -26,7 +28,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	randomize()
 	_input_map()
-	AudioServer.set_bus_volume_db(0, linear_to_db(0.8))
+	AudioServer.set_bus_volume_db(0, linear_to_db(GameMenu.volume))
 	world = Node3D.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
@@ -50,16 +52,20 @@ func _ready() -> void:
 	amb.volume_db = -9
 	add_child(amb)
 	amb.finished.connect(amb.play)
-	hud.show_menu("DEAD SHIFT", "The occupation is over. What it left behind is not.\n\n" + HUD.CONTROLS, "Clock in")
-	get_tree().paused = true
+	_open_title()
 	var args := OS.get_cmdline_user_args()
 	if Intro.seen or "--bot" in args or "--shots" in args:
 		amb.play()
+		menu_scene.play_music()
 	else:
 		Intro.seen = true
 		var intro := Intro.new()
 		intro.finished.connect(amb.play)
+		intro.finished.connect(menu_scene.play_music)
 		add_child(intro)
+	if skip_title:
+		skip_title = false
+		menu_button.call_deferred()
 	for a in args:
 		if a == "--bot" or a == "--shots":
 			var bot = load("res://tools/bot.gd").new()
@@ -85,11 +91,34 @@ func _input_map() -> void:
 		e.button_index = pair[1]
 		InputMap.action_add_event(pair[0], e)
 
+func _open_title() -> void:
+	menu_scene = MenuScene.new()
+	add_child(menu_scene)
+	player.visible = false
+	level.process_mode = Node.PROCESS_MODE_ALWAYS   # keep the water moving behind the menu
+	hud.show_menu("title")
+	get_tree().paused = true
+
+func _close_title() -> void:
+	if menu_scene == null:
+		return
+	menu_scene.queue_free()
+	menu_scene = null
+	level.process_mode = Node.PROCESS_MODE_INHERIT
+	player.visible = true
+	player.camera.make_current()
+
+## Reload the map, either straight into a new shift or back to the title.
+func restart(play: bool) -> void:
+	skip_title = play
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
 func menu_button() -> void:
 	if over:
-		get_tree().paused = false
-		get_tree().reload_current_scene()
+		restart(true)
 		return
+	_close_title()
 	hud.hide_menu()
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -100,7 +129,7 @@ func menu_button() -> void:
 func pause() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	hud.show_menu("PAUSED", HUD.CONTROLS, "Resume")
+	hud.show_menu("pause")
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and running and not over:
@@ -119,7 +148,7 @@ func game_over() -> void:
 	await get_tree().create_timer(2.2).timeout
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	hud.show_menu("SHIFT OVER", "You survived %d round%s.\nKills: %d    Headshots: %d" % [round_num, "" if round_num == 1 else "s", kills, headshots], "Try again")
+	hud.show_menu("over", "You survived %d round%s.\nKills: %d    Headshots: %d" % [round_num, "" if round_num == 1 else "s", kills, headshots])
 
 # ------------------------------------------------------------------ rounds
 func alive() -> Array:
@@ -239,6 +268,11 @@ func explosion(pos: Vector3, radius: float, dmg: float, hurts_player := true) ->
 		if away.length() < radius:
 			b.linear_velocity += (away.normalized() + Vector3(0, 0.8, 0)) * 7.0 * (1.0 - away.length() / radius)
 	fx.explosion(pos, radius)
+	for w: Water in level.waters:
+		var at := w.closest(pos)
+		if at.distance_to(pos) < radius:
+			w.ring(at, 3.0)
+			fx.splash(at, 2.2)
 	var near := (player.global_position + Vector3(0, 0.8, 0)).distance_to(pos)
 	player.shake(clampf(1.4 - near / (radius * 2.2), 0.0, 1.0))
 
@@ -267,8 +301,22 @@ func _burst(pos: Vector3, color: Color, amount: int, speed: float, size: float, 
 	p.scale_amount_curve = curve
 	world.add_child(p)
 	p.global_position = pos
-	p.emitting = true
+	p.restart()   # "emitting = true" alone drops most of a one-shot burst
 	get_tree().create_timer(life + 0.2, false).timeout.connect(p.queue_free)
+
+## If the shot from -> to broke a water surface, splash and ripple there.
+func shot_water(from: Vector3, to: Vector3) -> bool:
+	for w: Water in level.waters:
+		var top: float = w.global_position.y
+		if from.y <= top or to.y > top + 0.03:
+			continue
+		var p := from.lerp(to, clampf((from.y - top) / maxf(from.y - to.y, 0.001), 0.0, 1.0))
+		if w.surface_at(p):
+			w.ring(p, 1.8)
+			fx.splash(p)
+			Sfx.play_at("water_hit", p, 2.0, randf_range(0.85, 1.2))
+			return true
+	return false
 
 func blood(pos: Vector3, big: bool, direction := Vector3.ZERO) -> void:
 	fx.blood(pos, direction, big)

@@ -19,6 +19,10 @@ If it runs slowly, turn off **High quality graphics** in the pause menu.
 A short cinematic plays at launch; any key or click skips it. The studio name on
 the end card is `STUDIO` in `scripts/intro.gd`.
 
+## Menu
+The title screen plays over a live view of the plaza. Options and controls are there
+and in the pause menu.
+
 ## Controls
 | Key | Action |
 |---|---|
@@ -41,6 +45,9 @@ the end card is `STUDIO` in `scripts/intro.gd`.
 - Dead infected and mites become physics ragdolls (Jolt) and bleed onto the street;
   explosions throw them around.
 - The pistol and SMG eject brass; they and the Arc Rifle have separate reload animations.
+- The shotgun throws its spent shell on the pump stroke. Each reload step has its own sound.
+- Look down to see your legs; you cast a full shadow.
+- Shots and blasts splash and ripple the water.
 - The shotgun loads shell by shell, and you can fire partway through a reload.
 - Aim for the head: body kills can release the parasite, which then hunts you.
 - An armoured brute arrives every 5th round.
