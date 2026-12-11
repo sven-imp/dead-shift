@@ -15,6 +15,10 @@ flowing water, pulsing parasite growths, plasma, burn-away deaths, a cloudy sky 
 post-process. Uses the Forward+ renderer, with an automatic OpenGL fallback.
 If it runs slowly, turn off **High quality graphics** in the pause menu.
 
+## Intro
+A short cinematic plays at launch; any key or click skips it. The studio name on
+the end card is `STUDIO` in `scripts/intro.gd`.
+
 ## Controls
 | Key | Action |
 |---|---|

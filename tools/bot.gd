@@ -55,6 +55,30 @@ func clear_zombies() -> void:
 
 func _run() -> void:
 	Engine.time_scale = 1.0
+	var intro := Intro.new()
+	var ended := [0]
+	intro.finished.connect(func(): ended[0] += 1)
+	game.add_child(intro)
+	var waited := 0.0
+	while ended[0] == 0 and waited < 15.0:
+		await get_tree().create_timer(0.25).timeout   # runs while paused
+		waited += 0.25
+	check("intro plays through", ended[0] == 1 and waited > 5.0, "%.2fs" % waited)
+	intro = Intro.new()
+	intro.finished.connect(func(): ended[0] += 1)
+	game.add_child(intro)
+	await frames(10)
+	var key := InputEventKey.new()
+	key.keycode = KEY_SPACE
+	key.pressed = true
+	Input.parse_input_event(key)
+	await frames(5)
+	key = key.duplicate()
+	key.pressed = false
+	Input.parse_input_event(key)
+	await frames(5)
+	check("key skips intro", ended[0] == 2 and not game.running)
+
 	game.menu_button()
 	var p = game.player
 	p.god = true

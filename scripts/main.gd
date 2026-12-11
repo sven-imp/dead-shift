@@ -50,10 +50,17 @@ func _ready() -> void:
 	amb.volume_db = -9
 	add_child(amb)
 	amb.finished.connect(amb.play)
-	amb.play()
 	hud.show_menu("DEAD SHIFT", "The occupation is over. What it left behind is not.\n\n" + HUD.CONTROLS, "Clock in")
 	get_tree().paused = true
-	for a in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if Intro.seen or "--bot" in args or "--shots" in args:
+		amb.play()
+	else:
+		Intro.seen = true
+		var intro := Intro.new()
+		intro.finished.connect(amb.play)
+		add_child(intro)
+	for a in args:
 		if a == "--bot" or a == "--shots":
 			var bot = load("res://tools/bot.gd").new()
 			bot.game = self

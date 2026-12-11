@@ -185,4 +185,14 @@ def fx_assets():
     gurgle[:fade] = gurgle[:fade] * np.linspace(0, 1, fade) + gurgle[-fade:] * np.linspace(1, 0, fade)
     wav("waterfall", gurgle[:-fade], .5)
 
-textures(); sounds(); pbr_maps(); shotgun_sounds(); fx_assets(); print("textures and sounds written")
+def intro_sounds():
+    """Relay clunk with a mains buzz for the lamp, and the studio card hit."""
+    buzz = (sine(100, 1.4) + sine(200, 1.4) * .5 + sine(300, 1.4) * .25) * env(1.4, .05, 1.5) * .25
+    clunk = seq(click(260, .09), sil(1.31))
+    wav("intro_lamp", clunk + buzz, .6)
+    d = 2.4
+    boom = sine(np.linspace(75, 38, int(SR * d)), d) * env(d, .002, 2)
+    ring = (sine(220, d) + sine(329.6, d) * .6 + sine(607, d) * .3) * env(d, .004, 3)
+    wav("intro_hit", boom + ring * .45 + lp(white(d), 6) * env(d, .001, 14), .85)
+
+textures(); sounds(); pbr_maps(); shotgun_sounds(); fx_assets(); intro_sounds(); print("textures and sounds written")
