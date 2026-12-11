@@ -48,12 +48,21 @@ func setup(p_game, p_kind: String, pos: Vector3) -> void:
 	add_child(cs)
 	add_child(PBR.spawn(kind))
 
+func half_height() -> float:
+	return {"barrel": 0.58, "crate": 0.43, "block": 0.14, "sawblade": 0.06}[kind]
+
+func bulk() -> float:
+	return {"barrel": 1.0, "crate": 0.8, "block": 0.15, "sawblade": 0.0}[kind]
+
 func grab() -> void:
 	held = true
 	thrown = 0.0
 	sleeping = false
 	gravity_scale = 0.0
 	collision_mask = Defs.L_WORLD | Defs.L_PROP
+	# carry barrels and crates upright
+	if kind != "sawblade":
+		rotation = Vector3(0, rotation.y, 0)
 
 func release() -> void:
 	held = false

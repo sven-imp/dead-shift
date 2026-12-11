@@ -256,6 +256,8 @@ func _push(source: String, headshot: bool, direction: Vector3) -> Vector3:
 		"nuke": Vector3(randf_range(-1, 1), 2.0, randf_range(-1, 1))}.get(source, flat)
 	if headshot:
 		v += flat * 1.0
+	if kind == "mite":
+		return v * 1.2 + Vector3(0, 2.5, 0)
 	return v * (0.5 if kind == "brute" else 1.0)
 
 ## source: "bullet", "melee", "tether", "blast", "arc", "nuke"
@@ -289,16 +291,22 @@ func _die(source: String, headshot: bool, direction: Vector3) -> void:
 			points = 500
 		game.award(points)
 	Sfx.play_at("mite" if kind == "mite" else "zdie", global_position + Vector3(0, 1, 0), 0.0, 0.7 if kind == "brute" else randf_range(0.9, 1.15))
-	if kind == "mite":
-		_anim.play("death", 0.1, 1.15)
-	else:
-		_anim.pause()
-		_ragdoll = Ragdoll.new()
-		_ragdoll.start(self, _model, _push(source, headshot, direction), "head" if headshot else "chest")
+	_anim.pause()
+	_ragdoll = Ragdoll.new()
+	var struck := "body" if kind == "mite" else ("head" if headshot else "chest")
+	_ragdoll.start(self, _model, _push(source, headshot, direction), struck)
+	if source != "nuke":
+		game.fx.blood(global_position + Vector3(0, center_height() + (0.4 if headshot else 0.0), 0), direction, headshot or source == "blast")
+		# once the body has come to rest, a pool spreads beneath it
+		var doll := _ragdoll
+		var size := {"infected": 1.9, "brute": 2.8, "mite": 1.0}[kind] as float
+		var puddle := create_tween()
+		puddle.tween_interval(1.3)
+		puddle.tween_callback(func(): game.fx.pool(doll.bodies[0].global_position, size))
 	game.zombie_died(self, source, headshot)
 	# burn away into embers (shaders/dissolve.gdshader)
 	var tw := create_tween()
-	tw.tween_interval(2.4 if kind == "mite" else 6.0)
+	tw.tween_interval(6.0)
 	var burning := []
 	tw.tween_callback(func(): burning.append_array(PBR.make_dissolvable(_model)))
 	tw.tween_method(func(v: float):

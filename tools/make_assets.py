@@ -162,4 +162,37 @@ def shotgun_sounds():
     wav("splash", lp(white(.3), 5) * env(.3, .02, 3) + lp(white(.3), 18) * env(.3, .005, 2), .5)
     wav("pump", seq(click(650, .07) + lp(white(.07), 4) * env(.07), sil(.09), click(900, .09) + lp(white(.09), 3) * env(.09)), .75)
 
-textures(); sounds(); pbr_maps(); shotgun_sounds(); print("textures and sounds written")
+def fx_assets():
+    """Soft particle sprites, a blood splat mask and two more sounds."""
+    yy, xx = (np.mgrid[0:N, 0:N] - N / 2) / (N / 2)
+    r = np.sqrt(xx * xx + yy * yy)
+    def rgba(name, alpha):
+        a = np.clip(alpha * 255, 0, 255).astype(np.uint8)
+        white_px = np.full((N, N, 3), 255, np.uint8)
+        Image.fromarray(np.dstack([white_px, a]), "RGBA").save(os.path.join(ROOT, "textures", name + ".png"))
+    rgba("soft", np.clip(1 - r, 0, 1) ** 1.5)
+    rgba("puff", np.clip((1 - r) * 2.0, 0, 1) * np.clip((fbm() - .18) * 2.6, 0, 1))
+    blob = np.clip((.52 + (noise(8) - .5) * .75 - r) * 12, 0, 1)
+    for _ in range(46):
+        a, d = rng.uniform(0, 2 * np.pi), rng.uniform(.35, .92)
+        cx, cy, s = np.cos(a) * d, np.sin(a) * d, rng.uniform(.012, .06) * (1.3 - d)
+        blob = np.maximum(blob, np.clip((s - np.hypot(xx - cx, yy - cy)) * 60, 0, 1))
+    rgba("splat", blob)
+    wav("casing", seq((sine(4100, .05) + sine(6300, .05) * .5) * env(.05, .001, 3), sil(.03), sine(4600, .09) * env(.09, .001, 4)), .35)
+    base = lp(white(4.0), 3) * .6 + lp(white(4.0), 14)
+    gurgle = base * (1 + .35 * lp(white(4.0), 900) * 12)
+    fade = int(SR * .25)
+    gurgle[:fade] = gurgle[:fade] * np.linspace(0, 1, fade) + gurgle[-fade:] * np.linspace(1, 0, fade)
+    wav("waterfall", gurgle[:-fade], .5)
+
+def intro_sounds():
+    """Relay clunk with a mains buzz for the lamp, and the studio card hit."""
+    buzz = (sine(100, 1.4) + sine(200, 1.4) * .5 + sine(300, 1.4) * .25) * env(1.4, .05, 1.5) * .25
+    clunk = seq(click(260, .09), sil(1.31))
+    wav("intro_lamp", clunk + buzz, .6)
+    d = 2.4
+    boom = sine(np.linspace(75, 38, int(SR * d)), d) * env(d, .002, 2)
+    ring = (sine(220, d) + sine(329.6, d) * .6 + sine(607, d) * .3) * env(d, .004, 3)
+    wav("intro_hit", boom + ring * .45 + lp(white(d), 6) * env(d, .001, 14), .85)
+
+textures(); sounds(); pbr_maps(); shotgun_sounds(); fx_assets(); intro_sounds(); print("textures and sounds written")

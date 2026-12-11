@@ -1,0 +1,186 @@
+class_name Intro
+extends CanvasLayer
+## Launch cinematic: a lamp snaps on, something in the dark turns and lunges,
+## then the studio card. Any key or click skips it.
+
+signal finished
+
+const STUDIO := "SVEN-IMP"
+const ORANGE := Color(0.93, 0.5, 0.12)
+
+static var seen := false   # once per launch, not again on "Try again"
+
+var _camera: Camera3D
+var _lamp: SpotLight3D
+var _bulb: StandardMaterial3D
+var _anim: AnimationPlayer
+var _figure: Node3D
+var _view: SubViewportContainer
+var _card: Control
+var _fade: ColorRect
+var _done := false
+
+func _ready() -> void:
+	layer = 100
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	add_child(_rect(Color.BLACK))
+	_build_scene()
+	_build_card()
+	_fade = _rect(Color.BLACK)
+	add_child(_fade)
+	_run()
+
+func _rect(color: Color) -> ColorRect:
+	var r := ColorRect.new()
+	r.color = color
+	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return r
+
+func _build_scene() -> void:
+	_view = SubViewportContainer.new()
+	_view.stretch = true
+	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_view)
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_2X
+	_view.add_child(vp)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color.BLACK
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.1, 0.14, 0.2)
+	env.ambient_light_energy = 0.25
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	var we := WorldEnvironment.new()
+	we.environment = env
+	vp.add_child(we)
+
+	var floor_mesh := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(30, 30)
+	var concrete := StandardMaterial3D.new()
+	concrete.albedo_texture = load("res://textures/concrete.png")
+	concrete.normal_enabled = true
+	concrete.normal_texture = load("res://textures/concrete_n.png")
+	concrete.uv1_scale = Vector3(12, 12, 1)
+	concrete.roughness = 0.75
+	plane.material = concrete
+	floor_mesh.mesh = plane
+	vp.add_child(floor_mesh)
+
+	_lamp = SpotLight3D.new()
+	_lamp.position = Vector3(0, 3.7, 0.5)
+	_lamp.rotation_degrees.x = -81
+	_lamp.light_color = Color(1.0, 0.86, 0.62)
+	_lamp.light_energy = 0.0
+	_lamp.spot_range = 8.0
+	_lamp.spot_angle = 34.0
+	_lamp.shadow_enabled = true
+	vp.add_child(_lamp)
+	var shade := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.05
+	disc.bottom_radius = 0.16
+	disc.height = 0.08
+	_bulb = StandardMaterial3D.new()
+	_bulb.albedo_color = Color(0.05, 0.05, 0.05)
+	_bulb.emission_enabled = true
+	_bulb.emission = Color(1.0, 0.86, 0.62)
+	_bulb.emission_energy_multiplier = 0.0
+	disc.material = _bulb
+	shade.mesh = disc
+	shade.position = Vector3(0, 2.75, 0)
+	vp.add_child(shade)
+	var rim := OmniLight3D.new()
+	rim.position = Vector3(-1.6, 1.8, -1.6)
+	rim.light_color = Color(0.2, 0.55, 0.7)
+	rim.light_energy = 0.5
+	vp.add_child(rim)
+
+	_figure = PBR.spawn("infected")
+	_figure.rotation.y = PI   # starts with its back to the camera
+	vp.add_child(_figure)
+	_anim = _figure.find_children("*", "AnimationPlayer", true, false)[0]
+	_anim.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
+	_anim.play("idle")
+
+	_camera = Camera3D.new()
+	_camera.fov = 45.0
+	_camera.position = Vector3(0.5, 1.45, 4.6)
+	vp.add_child(_camera)
+	_camera.look_at_from_position(_camera.position, Vector3(0, 1.2, 0))
+
+func _build_card() -> void:
+	_card = CenterContainer.new()
+	_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_card.visible = false
+	add_child(_card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	_card.add_child(box)
+	var plate := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = ORANGE
+	style.content_margin_left = 46
+	style.content_margin_right = 46
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	plate.add_theme_stylebox_override("panel", style)
+	box.add_child(plate)
+	plate.add_child(_label(STUDIO, 110, Color(0.05, 0.04, 0.03)))
+	box.add_child(_label("P R E S E N T S", 28, Color(0.75, 0.72, 0.68)))
+
+func _label(text: String, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+func _light(on: float) -> void:
+	_lamp.light_energy = 9.0 * on
+	_bulb.emission_energy_multiplier = 3.0 * on
+
+func _run() -> void:
+	var t := create_tween()
+	t.tween_interval(0.5)
+	t.tween_callback(func():
+		_fade.color.a = 0.0
+		Sfx.play("intro_lamp"))
+	for flick in [[1.0, 0.07], [0.0, 0.16], [0.7, 0.05], [0.0, 0.3], [1.0, 0.0]]:
+		t.tween_callback(_light.bind(flick[0]))
+		t.tween_interval(flick[1])
+	t.tween_property(_camera, "position", Vector3(0.12, 1.5, 2.7), 2.4).set_trans(Tween.TRANS_SINE)
+	t.tween_callback(Sfx.play.bind("groan1", -2.0, 0.7))
+	t.tween_property(_figure, "rotation:y", 0.0, 0.9).set_trans(Tween.TRANS_SINE)
+	t.tween_interval(0.5)
+	t.tween_callback(func():
+		_anim.play("attack", 0.08, 1.2)
+		Sfx.play("zattack", 2.0, 0.85))
+	t.tween_property(_figure, "position:z", 1.7, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_callback(func():
+		_view.visible = false
+		_fade.color.a = 0.0
+		_card.visible = true
+		_card.modulate.a = 1.0
+		Sfx.play("intro_hit"))
+	t.tween_interval(2.1)
+	t.tween_property(_fade, "color:a", 1.0, 0.6)
+	t.tween_callback(finish)
+
+func _input(event: InputEvent) -> void:
+	if (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) and event.is_pressed():
+		get_viewport().set_input_as_handled()
+		finish()
+
+func finish() -> void:
+	if _done:
+		return
+	_done = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	finished.emit()
+	queue_free()

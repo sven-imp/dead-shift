@@ -5,6 +5,7 @@ var world: Node3D
 var level: Level
 var player: Player
 var hud: HUD
+var fx: FX
 var round_num := 0
 var running := false
 var over := false
@@ -33,6 +34,9 @@ func _ready() -> void:
 	level.game = self
 	world.add_child(level)
 	level.build()
+	fx = FX.new()
+	fx.game = self
+	world.add_child(fx)
 	player = Player.new()
 	player.game = self
 	world.add_child(player)
@@ -46,10 +50,17 @@ func _ready() -> void:
 	amb.volume_db = -9
 	add_child(amb)
 	amb.finished.connect(amb.play)
-	amb.play()
 	hud.show_menu("DEAD SHIFT", "The occupation is over. What it left behind is not.\n\n" + HUD.CONTROLS, "Clock in")
 	get_tree().paused = true
-	for a in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if Intro.seen or "--bot" in args or "--shots" in args:
+		amb.play()
+	else:
+		Intro.seen = true
+		var intro := Intro.new()
+		intro.finished.connect(amb.play)
+		add_child(intro)
+	for a in args:
 		if a == "--bot" or a == "--shots":
 			var bot = load("res://tools/bot.gd").new()
 			bot.game = self
@@ -227,17 +238,9 @@ func explosion(pos: Vector3, radius: float, dmg: float, hurts_player := true) ->
 		var away: Vector3 = b.global_position - pos
 		if away.length() < radius:
 			b.linear_velocity += (away.normalized() + Vector3(0, 0.8, 0)) * 7.0 * (1.0 - away.length() / radius)
-	_burst(pos, Color(1.0, 0.5, 0.1), 60, 9.0, 0.22, 0.7, true)
-	_burst(pos, Color(0.12, 0.1, 0.1), 30, 4.0, 0.4, 1.4, false)
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.55, 0.2)
-	l.omni_range = 14
-	l.light_energy = 8
-	world.add_child(l)
-	l.global_position = pos + Vector3(0, 0.6, 0)
-	var tw := l.create_tween()
-	tw.tween_property(l, "light_energy", 0.0, 0.5)
-	tw.tween_callback(l.queue_free)
+	fx.explosion(pos, radius)
+	var near := (player.global_position + Vector3(0, 0.8, 0)).distance_to(pos)
+	player.shake(clampf(1.4 - near / (radius * 2.2), 0.0, 1.0))
 
 func _burst(pos: Vector3, color: Color, amount: int, speed: float, size: float, life: float, glow: bool) -> void:
 	var p := CPUParticles3D.new()
@@ -252,7 +255,7 @@ func _burst(pos: Vector3, color: Color, amount: int, speed: float, size: float, 
 	p.amount = amount
 	p.lifetime = life
 	p.one_shot = true
-	p.explosiveness = 1.0
+	p.explosiveness = 0.94   # exactly 1.0 never draws
 	p.direction = Vector3.UP
 	p.spread = 180.0
 	p.initial_velocity_min = speed * 0.3
@@ -267,8 +270,8 @@ func _burst(pos: Vector3, color: Color, amount: int, speed: float, size: float, 
 	p.emitting = true
 	get_tree().create_timer(life + 0.2, false).timeout.connect(p.queue_free)
 
-func blood(pos: Vector3, big: bool) -> void:
-	_burst(pos, Color(0.32, 0.02, 0.01), 14 if big else 7, 3.0 if big else 2.0, 0.05, 0.45, false)
+func blood(pos: Vector3, big: bool, direction := Vector3.ZERO) -> void:
+	fx.blood(pos, direction, big)
 
 func spark(pos: Vector3) -> void:
 	_burst(pos, Color(1.0, 0.75, 0.35), 5, 2.5, 0.025, 0.25, true)

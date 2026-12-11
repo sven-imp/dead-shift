@@ -55,6 +55,30 @@ func clear_zombies() -> void:
 
 func _run() -> void:
 	Engine.time_scale = 1.0
+	var intro := Intro.new()
+	var ended := [0]
+	intro.finished.connect(func(): ended[0] += 1)
+	game.add_child(intro)
+	var waited := 0.0
+	while ended[0] == 0 and waited < 15.0:
+		await get_tree().create_timer(0.25).timeout   # runs while paused
+		waited += 0.25
+	check("intro plays through", ended[0] == 1 and waited > 5.0, "%.2fs" % waited)
+	intro = Intro.new()
+	intro.finished.connect(func(): ended[0] += 1)
+	game.add_child(intro)
+	await frames(10)
+	var key := InputEventKey.new()
+	key.keycode = KEY_SPACE
+	key.pressed = true
+	Input.parse_input_event(key)
+	await frames(5)
+	key = key.duplicate()
+	key.pressed = false
+	Input.parse_input_event(key)
+	await frames(5)
+	check("key skips intro", ended[0] == 2 and not game.running)
+
 	game.menu_button()
 	var p = game.player
 	p.god = true
@@ -256,6 +280,76 @@ func _run() -> void:
 	await wait(1.0)
 	check("sawblade slices both", row.all(func(x): return not is_instance_valid(x) or x.dead))
 	await clear_zombies()
+
+	# mag-tether: bulky junk must fly where you aim, not back at you
+	for kind in ["crate", "barrel", "block"]:
+		var junk = get_tree().get_nodes_in_group("props").filter(func(x): return x.kind == kind)[0]
+		place(Vector3(8, 0, 2), Vector3(8, 1.62, -10))
+		p.equip_tether()
+		PhysicsServer3D.body_set_state(junk.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(8, 1, -1)))
+		await wait(0.2)
+		aim_at(junk.global_position)
+		Input.action_press("aim")
+		await wait(0.3)
+		Input.action_release("aim")
+		aim_at(Vector3(8, 1.62, -10))
+		await wait(0.8)
+		var got: bool = p.held == junk
+		var from: Vector3 = junk.global_position
+		await tap("fire")
+		await wait(0.2)
+		var moved: Vector3 = junk.global_position - from
+		check("tether throws %s forward" % kind, got and moved.z < -3.0, "held=%s moved=%s" % [got, moved])
+		await wait(1.5)
+		junk._respawn()
+		await wait(0.3)
+
+	# casings, view models, blood, mite ragdoll
+	game.fx.casings.clear()
+	for id in ["pistol", "smg", "arc"]:
+		p.slots.resize(1)
+		p.slot = 0
+		p.mode = "tether"
+		p.give_weapon(id)
+		if p.mode != "gun":
+			p.switch_to(p.slots.find_custom(func(x): return x.id == id))
+		p.max_ammo()
+		await wait(0.6)
+		var before_cases: int = game.fx.casings.size()
+		place(Vector3(8, 0, 2), Vector3(8, 0, -3))
+		await tap("fire")
+		await wait(0.3)
+		var made: int = game.fx.casings.size() - before_cases
+		check("%s casing" % id, made == 0 if id == "arc" else made >= 1, "made=%d" % made)
+		p.slots[p.slot].mag = 0
+		p.reload()
+		var clip: String = p._anim.current_animation
+		await wait(2.6)
+		check("%s reloads when empty" % id, p.slots[p.slot].mag > 0 and clip.begins_with("reload"), clip)
+	var view_mesh = p._view.find_children("*", "MeshInstance3D", true, false)[0]
+	var view_mat = view_mesh.get_active_material(0)
+	check("view model ignores walls", view_mat.get("use_z_clip_scale") == true or view_mat.get("shader") != null)
+	await clear_zombies()
+	for old in game.fx.splats:
+		if is_instance_valid(old):
+			old.queue_free()
+	game.fx.splats.clear()
+	await frames(2)
+	var marks: int = game.fx.splats.size()
+	var bug := Zombie.new()
+	bug.setup(game, "mite", 3, null)
+	bug.position = Vector3(8, 0.1, -2)
+	game.world.add_child(bug)
+	await wait(0.4)
+	bug.damage(1e9, "bullet", false, Vector3.FORWARD)
+	await wait(3.0)
+	var low := 99.0
+	var high := -99.0
+	for body in bug._ragdoll.bodies:
+		low = minf(low, body.global_position.y)
+		high = maxf(high, body.global_position.y)
+	check("mite ragdoll settles", bug._ragdoll.bodies.size() == 7 and low > -0.1 and high < 0.7, "y %.2f..%.2f" % [low, high])
+	check("blood marks appear", game.fx.splats.size() > marks)
 
 	# barrel explosion
 	var barrel = get_tree().get_nodes_in_group("props").filter(func(x): return x.kind == "barrel")[0]

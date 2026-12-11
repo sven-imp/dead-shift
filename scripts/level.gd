@@ -323,7 +323,7 @@ func _scenery() -> void:
 	_car(Vector3(10.5, 0, -11), -18)
 	_car(Vector3(-14, 0, -13), 8)
 
-	for p in [[Vector3(-8, 0, 2.2), 0], [Vector3(8, 0, 2.2), 0], [Vector3(-8, 0, -17.5), 180], [Vector3(8, 0, -17.5), 180],
+	for p in [[Vector3(-4.5, 0, 2.2), 0], [Vector3(8, 0, 2.2), 0], [Vector3(-8, 0, -17.5), 180], [Vector3(8, 0, -17.5), 180],
 			[Vector3(-20.5, 0, -3), -90], [Vector3(20.5, 0, -3), 90]]:
 		model("lamp", p[0], p[1])
 		var fwd := Vector3(0, 0, 1).rotated(Vector3.UP, deg_to_rad(p[1]))
@@ -375,28 +375,11 @@ func _water() -> void:
 		add_child(w)
 		w.position = e[0]
 		waters.append(w)
-	var rust := material("metal", Color(0.7, 0.5, 0.4), 1.0)
-	box(Vector3(-8.5, 1.7, 3.8), Vector3(0.3, 0.3, 0.5), rust, 0)
-	box(Vector3(-8.5, 2.8, 3.9), Vector3(0.3, 2.4, 0.2), rust, 0)
-	var spray := CPUParticles3D.new()
-	var drop := SphereMesh.new()
-	drop.radius = 0.035
-	drop.height = 0.16
-	var dm := StandardMaterial3D.new()
-	dm.albedo_color = Color(0.6, 0.75, 0.8, 0.55)
-	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dm.roughness = 0.05
-	drop.material = dm
-	spray.mesh = drop
-	spray.amount = 140
-	spray.lifetime = 0.62
-	spray.direction = Vector3(0, 0.1, -1)
-	spray.spread = 7.0
-	spray.initial_velocity_min = 1.4
-	spray.initial_velocity_max = 2.1
-	spray.gravity = Vector3(0, -9.8, 0)
-	add_child(spray)
-	spray.position = Vector3(-8.5, 1.65, 3.5)
+	model("pipe", Vector3(-8.5, 0, 4.0))
+	var burst_main := Waterfall.new()
+	add_child(burst_main)
+	burst_main.setup(waters[1], Vector3(-8.5, 1.92, 3.47), Vector3(0, 0.15, -1.7), 0.04)
+	set_solid(-9, 3.4, -8, 4)
 
 func _glow(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
