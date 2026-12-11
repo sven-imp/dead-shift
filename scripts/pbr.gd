@@ -9,7 +9,7 @@ const SURFACES := {
 	"steel": ["scratched", 0.2], "gunmetal": ["scratched", 0.15], "polymer": ["skin", 0.25], "rust": ["concrete", 1.2],
 	"red": ["scratched", 0.7], "yellow": ["scratched", 0.7], "olive": ["scratched", 0.7], "teal": ["scratched", 0.6],
 	"orange": ["scratched", 0.7], "white": ["scratched", 0.5], "carpaint": ["scratched", 0.5], "stone": ["concrete", 0.8],
-	"wood": ["wood", 0.8], "wood_pale": ["wood", 0.8], "tyre": ["cloth", 1.0],
+	"wood": ["wood", 0.8], "fde": ["skin", 0.3], "medgreen": ["scratched", 0.5], "wood_pale": ["wood", 0.8], "tyre": ["cloth", 1.0],
 }
 # name -> [shader, parameters]
 const SHADED := {
@@ -20,6 +20,7 @@ const SHADED := {
 }
 
 const VIEW_DEPTH := 0.12
+const VIEW_FOV := 78.0   # the weapon and hands keep this whatever the field of view setting
 
 static var _cache := {}
 
@@ -84,8 +85,11 @@ static func viewmodel(node: Node3D) -> void:
 			if m is BaseMaterial3D:
 				m.use_z_clip_scale = true
 				m.z_clip_scale = VIEW_DEPTH
+				m.use_fov_override = true
+				m.fov_override = VIEW_FOV
 			elif m is ShaderMaterial:
 				m.set_shader_parameter("z_clip", VIEW_DEPTH)
+				m.set_shader_parameter("view_fov", VIEW_FOV)
 			mi.set_surface_override_material(s, m)
 
 ## Swaps every surface for the dissolve shader and returns the new materials.

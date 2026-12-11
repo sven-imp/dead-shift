@@ -448,6 +448,18 @@ func _interactables() -> void:
 		node.build()
 	add.call(WallBuy.make("shotgun", 750), Vector3(-7.95, 0, 12.2), 90.0)
 	add.call(WallBuy.make("smg", 1200), Vector3(21.95, 0, 0), -90.0)
+	add.call(WallBuy.make("hk433", 2200), Vector3(-21.95, 0, 0.5), 90.0)
+	add.call(AmmoStation.new(), Vector3(3.2, 0, 19.55), 180.0)
+	set_solid(2, 19, 4, 20)
+	add.call(AmmoStation.new(), Vector3(-12, 0, 3.55), 180.0)
+	set_solid(-13, 3, -11, 4)
+	for at in [Vector3(-7.4, 0, 19.4), Vector3(6.5, 0, 3.6), Vector3(9.6, 0, 6.2)]:   # start, plaza, workshop
+		var kit := Medkit.new()
+		kit.game = game
+		kit.level = self
+		add_child(kit)
+		kit.position = at
+		kit.build()
 	add.call(SupplyCrate.new(), Vector3(17, 0, -18.4), 0.0)
 	set_solid(16, -19, 18, -18)
 	add.call(PerkMachine.make("wind"), Vector3(5.8, 0, 19.55), 180.0)

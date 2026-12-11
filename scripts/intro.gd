@@ -1,7 +1,7 @@
 class_name Intro
 extends CanvasLayer
 ## Launch cinematic: a lamp snaps on, something in the dark turns and lunges,
-## then the studio card. Any key or click skips it.
+## then the studio card and the engine card. Any key or click skips it.
 
 signal finished
 
@@ -17,6 +17,7 @@ var _anim: AnimationPlayer
 var _figure: Node3D
 var _view: SubViewportContainer
 var _card: Control
+var _engine: Control
 var _fade: ColorRect
 var _done := false
 
@@ -133,6 +134,17 @@ func _build_card() -> void:
 	plate.add_child(_label(STUDIO, 110, Color(0.05, 0.04, 0.03)))
 	box.add_child(_label("P R E S E N T S", 28, Color(0.75, 0.72, 0.68)))
 
+	_engine = CenterContainer.new()
+	_engine.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_engine.visible = false
+	add_child(_engine)
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 10)
+	_engine.add_child(lines)
+	var v := Engine.get_version_info()
+	lines.add_child(_label("M A D E   W I T H", 28, Color(0.75, 0.72, 0.68)))
+	lines.add_child(_label("GODOT ENGINE %d.%d" % [v.major, v.minor], 88, Color(0.95, 0.95, 0.92)))
+
 func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -169,7 +181,13 @@ func _run() -> void:
 		_card.modulate.a = 1.0
 		Sfx.play("intro_hit"))
 	t.tween_interval(2.1)
-	t.tween_property(_fade, "color:a", 1.0, 0.6)
+	t.tween_property(_fade, "color:a", 1.0, 0.5)
+	t.tween_callback(func():
+		_card.visible = false
+		_engine.visible = true)
+	t.tween_property(_fade, "color:a", 0.0, 0.4)
+	t.tween_interval(1.6)
+	t.tween_property(_fade, "color:a", 1.0, 0.5)
 	t.tween_callback(finish)
 
 func _input(event: InputEvent) -> void:

@@ -8,6 +8,7 @@ const PALE := Color(0.86, 0.86, 0.82)
 
 static var volume := 0.8
 static var sensitivity := 2.2
+static var fov := 78.0       # vertical, in degrees
 
 var game
 var mode := "title"           # title, pause, over
@@ -180,7 +181,7 @@ func _show_window(title: String) -> void:
 	_window.visible = true
 	_window.reset_size()
 
-func _slider(text: String, low: float, high: float, value: float, changed: Callable) -> void:
+func _slider(text: String, low: float, high: float, value: float, changed: Callable, step := 0.05) -> HSlider:
 	var row := HBoxContainer.new()
 	var l := _label(text, 22, PALE)
 	l.custom_minimum_size.x = 260
@@ -188,19 +189,27 @@ func _slider(text: String, low: float, high: float, value: float, changed: Calla
 	var s := HSlider.new()
 	s.min_value = low
 	s.max_value = high
-	s.step = 0.05
+	s.step = step
 	s.value = value
 	s.custom_minimum_size = Vector2(320, 28)
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.value_changed.connect(changed)
 	row.add_child(s)
 	_window_body.add_child(row)
+	return s
 
 func show_options() -> void:
 	_show_window("OPTIONS")
 	_slider("Mouse sensitivity", 0.5, 5.0, sensitivity, func(x):
 		sensitivity = x
 		game.player.sensitivity = x * 0.001)
+	var view := _slider("Field of view", 55.0, 100.0, fov, func(x):
+		fov = x
+		game.player.camera.fov = x, 1.0)
+	var degrees := _label("%d°" % fov, 22, ORANGE)
+	degrees.custom_minimum_size.x = 56
+	view.get_parent().add_child(degrees)
+	view.value_changed.connect(func(x): degrees.text = "%d°" % x)
 	_slider("Volume", 0.0, 1.0, volume, func(x):
 		volume = x
 		AudioServer.set_bus_volume_db(0, linear_to_db(x)))

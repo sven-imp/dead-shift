@@ -68,10 +68,10 @@ func _process(delta: float) -> void:
 		_next -= delta
 		if _next <= 0:
 			_next = 0.08 + _t * 0.07
-			_show(["pistol", "shotgun", "smg", "arc"].pick_random())
+			_show(Defs.WEAPONS.keys().pick_random())
 		if _t > 2.6:
 			var pool := []
-			for e in [["shotgun", 35], ["smg", 40], ["arc", 22], ["pistol", 8]]:
+			for e in [["shotgun", 35], ["smg", 40], ["hk433", 30], ["arc", 22], ["pistol", 8]]:
 				if not game.player.has_weapon(e[0]):
 					for i in e[1]:
 						pool.append(e[0])

@@ -7,11 +7,17 @@ uniform vec3 vein : source_color;
 uniform float strength = 2.0;
 uniform float swell = 0.008;
 uniform float z_clip = 1.0;
+uniform float view_fov = 0.0;   // set on view models only
 
 void vertex() {
 	float beat = pow(0.5 + 0.5 * sin(TIME * 3.2 + float(INSTANCE_ID)), 3.0);
 	VERTEX += NORMAL * swell * beat;
 	Z_CLIP_SCALE = z_clip;
+	if (view_fov > 0.0) {
+		float k = 1.0 / (tan(radians(view_fov) * 0.5) * abs(PROJECTION_MATRIX[1][1]));
+		PROJECTION_MATRIX[0][0] *= k;
+		PROJECTION_MATRIX[1][1] *= k;
+	}
 }
 
 void fragment() {

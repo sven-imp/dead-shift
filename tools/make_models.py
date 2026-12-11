@@ -37,7 +37,7 @@ def M(key):
         "polymer": ((0.018, 0.019, 0.021), .6, .1, 0), "wood": ((0.16, 0.07, 0.025), .6, 0, 0),
         "wood_pale": ((0.34, 0.22, 0.10), .8, 0, 0), "rust": ((0.22, 0.07, 0.025), .8, .4, 0),
         "red": ((0.38, 0.025, 0.015), .55, .3, 0), "yellow": ((0.75, 0.46, 0.02), .55, .2, 0),
-        "olive": ((0.09, 0.115, 0.04), .65, .3, 0), "teal": ((0.02, 0.17, 0.18), .5, .4, 0),
+        "olive": ((0.09, 0.115, 0.04), .65, .3, 0), "fde": ((0.105, 0.088, 0.052), .55, .35, 0), "medgreen": ((0.015, 0.23, 0.07), .5, .2, 0), "teal": ((0.02, 0.17, 0.18), .5, .4, 0),
         "glove": ((0.035, 0.03, 0.024), .8, 0, 0), "sleeve": ((0.10, 0.085, 0.05), .95, 0, 0),
         "orange": ((0.8, 0.24, 0.015), .45, .4, 0), "cyan": ((0.05, 0.75, 1.0), .3, 0, 4.0),
         "arc": ((0.25, 1.0, 0.35), .3, 0, 3.5), "white": ((0.55, 0.55, 0.52), .6, 0, 0),
@@ -599,6 +599,107 @@ def build_pistol():
         action(a, "reload_empty" if empty else "reload", k)
     save("pistol")
 
+def box_mag_reload(a, grab, handle, travel=.085):
+    """reload / reload_empty for a box magazine gun. grab and handle are left hand offsets to the
+    magazine and the cocking handle, travel is how far the handle is racked."""
+    pulled = (0, -.01, -.14)
+    for empty in (False, True):
+        n = 72 if empty else 60
+        e = (lambda t: t * 60 / 72) if empty else (lambda t: t)
+        tilt = ((16, 38, 10), (-.055, .02, .105))
+        gun = [(0, Z, Z), (e(.13), *tilt), (e(.22), (19, 43, 11), (-.055, .02, .105)), (e(.62), *tilt),
+               (e(.72), (11, 34, 8), (-.055, .02, .13)), (e(.78), *tilt)]
+        mag = [(0, Z, Z), (e(.18), Z, Z), (e(.28), (-12, 0, 0), pulled), (e(.40), (40, 30, 0), (-.06, -.05, -.62)),
+               (e(.41), Z, (-.14, -.10, -.55)), (e(.60), (-16, 0, 0), (-.01, .0, -.17)), (e(.70), (-10, 0, 0), (0, .0, -.04)),
+               (e(.75), Z, Z), (1, Z, Z)]
+        add = lambda a_, b_: tuple(x + y for x, y in zip(a_, b_))
+        lh = [(0, Z, Z), (e(.15), Z, grab), (e(.18), Z, grab), (e(.28), Z, add(grab, pulled)), (e(.41), Z, add(grab, (-.14, -.10, -.55))),
+              (e(.60), Z, add(grab, (-.01, 0, -.17))), (e(.70), Z, add(grab, (0, 0, -.04))), (e(.75), Z, grab)]
+        k = {}
+        if empty:
+            gun += [(.72, (8, -14, 6), (-.01, 0, .02)), (.80, (10, 20, 4), (0, 0, .02)), (.88, (4, 4, 0), (0, -.025, .01)), (1, Z, Z)]
+            lh += [(.72, Z, handle), (.80, Z, add(handle, (0, -travel, 0))), (.83, Z, add(handle, (0, -travel, 0))),
+                   (.86, Z, add(handle, (-.04, .025 - travel, -.02))), (1, Z, Z)]
+            k["charge"] = keys(n, (0, Z, Z), (.72, Z, Z), (.80, Z, (0, -travel, 0)), (.83, Z, (0, -travel, 0)), (.86, Z, Z), (1, Z, Z))
+            k["bolt"] = keys(n, (0, Z, (0, -.05, 0)), (.72, Z, (0, -.05, 0)), (.83, Z, (0, -.05, 0)), (.86, Z, Z), (1, Z, Z))
+        else:
+            gun += [(.92, Z, Z), (1, Z, Z)]
+            lh += [(.92, Z, Z), (1, Z, Z)]
+        k.update({"gun": keys(n, *gun), "mag": keys(n, *mag), "lhand": keys(n, *lh)})
+        action(a, "reload_empty" if empty else "reload", k)
+
+def build_hk433():
+    """Heckler & Koch HK433: railed monolithic upper, slotted handguard, forward cocking handle,
+    polymer magazine and side-folding stock in the green-brown service finish."""
+    reset(); m = Mesh()
+    # upper receiver and handguard in one line, lower receiver below
+    m.prism([(-.092, .008), (.205, .008), (.205, .052), (-.080, .052), (-.092, .040)], .044, "fde", "gun", .005)
+    m.prism([(.200, -.016), (.235, -.022), (.405, -.018), (.420, -.002), (.420, .052), (.200, .052)], .046, "fde", "gun", .008)
+    m.prism([(-.090, -.012), (.062, -.012), (.066, -.040), (.132, -.044), (.136, .010), (-.090, .010)], .040, "fde", "gun", .004)
+    for i in range(4):
+        for x in (.0235, -.0235):
+            m.box((x, .245 + i * .043, .008), (.0016, .028, .008), "polymer", "gun")
+            m.box((x, .245 + i * .043, .030), (.0016, .028, .008), "polymer", "gun")
+    # full length top rail
+    m.box((0, .166, .055), (.022, .492, .006), "gunmetal", "gun")
+    for i in range(30):
+        m.box((0, -.070 + i * .0165, .060), (.026, .0085, .005), "gunmetal", "gun")
+    # flip-up sights
+    for y in (-.058, .392):
+        m.box((0, y, .066), (.026, .022, .010), "polymer", "gun", bevel=.002)
+        for x in (.0085, -.0085):
+            m.prism([(y - .006, .068), (y + .006, .068), (y + .004, .096), (y - .004, .096)], .004, "polymer", "gun", .001, x=x)
+        m.box((0, y, .080), (.0022, .003, .022), "polymer", "gun")
+    # ejection port with reciprocating bolt, brass deflector
+    m.box((.0225, .065, .030), (.0016, .062, .022), "polymer", "gun")
+    m.box((.0234, .067, .030), (.0014, .050, .015), "steel", "bolt")
+    m.prism([(.012, .016), (.030, .016), (.030, .042)], .008, "fde", "gun", .001, x=.024)
+    # barrel, gas block and three-prong flash hider
+    m.cyl((0, .418, .018), (0, .490, .018), .0105, "gunmetal", "gun", 14)
+    m.cyl((0, .418, .018), (0, .436, .018), .015, "gunmetal", "gun", 12)
+    m.cyl((0, .488, .018), (0, .505, .018), .0135, "gunmetal", "gun", 14)
+    for ang in (90, 210, 330):
+        c, s = math.cos(math.radians(ang)) * .0095, math.sin(math.radians(ang)) * .0095
+        m.tube((c, .503, .018 + s), (c, .532, .018 + s), .0045, .0035, "gunmetal", "gun", 6)
+    # cocking handle on the left, ahead of the receiver
+    m.box((-.0235, .150, .040), (.0016, .095, .007), "polymer", "gun")
+    m.cyl((-.020, .190, .040), (-.042, .190, .040), .0055, "gunmetal", "charge", 8)
+    m.box((-.046, .192, .040), (.012, .020, .013), "polymer", "charge", bevel=.003)
+    # selector, magazine release and takedown pins
+    for x in (.0208, -.0208):
+        m.cyl((x - .002, -.030, .000), (x + .002, -.030, .000), .007, "gunmetal", "gun", 10)
+        m.box((x * 1.08, -.020, .000), (.0025, .022, .006), "gunmetal", "gun")
+        for y in (-.075, .050):
+            m.cyl((x - .001, y, -.002), (x + .001, y, -.002), .0045, "steel", "gun", 8)
+    m.cyl((.019, .050, -.022), (.024, .050, -.022), .006, "polymer", "gun", 10)
+    # grip, trigger group
+    m.prism([(-.058, -.012), (-.008, -.012), (-.030, -.135), (-.082, -.128), (-.070, -.070)], .034, "polymer", "gun", .010)
+    guard(m, [(-.014, -.062), (.044, -.062), (.062, -.040)], "fde", .0042)
+    trigger_blade(m, .014, -.014, .042)
+    # folding stock (collapsed): hinge, skeleton, cheek rest, butt pad
+    m.box((0, -.100, .018), (.040, .022, .050), "gunmetal", "gun", bevel=.004)
+    m.prism([(-.108, .044), (-.215, .042), (-.215, .018), (-.108, .018)], .032, "fde", "gun", .006)
+    m.prism([(-.108, .000), (-.126, .006), (-.202, -.046), (-.215, -.034), (-.215, -.062), (-.190, -.062)], .028, "fde", "gun", .005)
+    m.prism([(-.128, .050), (-.200, .050), (-.205, .040), (-.124, .040)], .034, "polymer", "gun", .004)
+    m.prism([(-.212, .048), (-.232, .046), (-.234, -.066), (-.212, -.068)], .034, "polymer", "gun", .007)
+    # curved 30 round magazine with witness ribs
+    m.prism([(.070, -.036), (.124, -.040), (.130, -.100), (.146, -.160), (.162, -.196), (.112, -.212),
+             (.094, -.165), (.076, -.100)], .028, "polymer", "mag", .004)
+    m.prism([(.110, -.210), (.164, -.193), (.169, -.205), (.114, -.223)], .033, "fde", "mag", .002)
+    for x in (.0146, -.0146):
+        for k in (0, .020):
+            m.prism([(.082 + k, -.050), (.088 + k, -.050), (.120 + k, -.180), (.114 + k, -.182)], .0016, "gunmetal", "mag", 0, x=x)
+    grip_hand(m, [(-.016, -.072), (-.021, -.094), (-.026, -.116)], .017, (-.074, -.078), -.028,
+              trigger=(.020, -.046), knuckle=(-.046, -.046))
+    support_hand(m, .300, -.019, .023)
+    a = weapon_rig("hk433", m, [("bolt", (0, .065, .030)), ("charge", (-.03, .19, .040)), ("mag", (0, .097, -.04)), ("trigger", (0, .017, -.014))])
+    common_anims(a)
+    action(a, "fire", {"gun": [(1, Z), (2, (2.6, 0, .8), (0, -.030, .004)), (4, (1.2, 0, -.5), (0, -.012, 0)), (7, Z)],
+                       "bolt": [(1, Z), (2, Z, (0, -.045, 0)), (4, Z)],
+                       "trigger": [(1, Z), (2, PULL), (6, Z)]})
+    box_mag_reload(a, (-.005, -.190, -.104), (-.064, -.115, .078), .080)
+    save("hk433")
+
 def build_smg():
     reset(); m = Mesh()
     # stamped receiver with top tube
@@ -652,33 +753,7 @@ def build_smg():
     action(a, "fire", {"gun": [(1, Z), (2, (3.5, 0, 1.2), (0, -.028, .004)), (4, (1.5, 0, -.8), (0, -.012, 0)), (7, Z)],
                        "bolt": [(1, Z), (2, Z, (0, -.050, 0)), (4, Z)],
                        "trigger": [(1, Z), (2, PULL), (6, Z)]})
-    grab = (-.005, -.145, -.088)     # left hand on the magazine
-    pulled = (0, -.01, -.14)
-    handle = (-.075, -.010, .112)    # left hand on the cocking handle
-    for empty in (False, True):
-        n = 72 if empty else 60
-        e = (lambda t: t * 60 / 72) if empty else (lambda t: t)
-        tilt = ((16, 38, 10), (-.055, .02, .105))
-        gun = [(0, Z, Z), (e(.13), *tilt), (e(.22), (19, 43, 11), (-.055, .02, .105)), (e(.62), *tilt),
-               (e(.72), (11, 34, 8), (-.055, .02, .13)), (e(.78), *tilt)]
-        mag = [(0, Z, Z), (e(.18), Z, Z), (e(.28), (-12, 0, 0), pulled), (e(.40), (40, 30, 0), (-.06, -.05, -.62)),
-               (e(.41), Z, (-.14, -.10, -.55)), (e(.60), (-16, 0, 0), (-.01, .0, -.17)), (e(.70), (-10, 0, 0), (0, .0, -.04)),
-               (e(.75), Z, Z), (1, Z, Z)]
-        add = lambda a_, b_: tuple(x + y for x, y in zip(a_, b_))
-        lh = [(0, Z, Z), (e(.15), Z, grab), (e(.18), Z, grab), (e(.28), Z, add(grab, pulled)), (e(.41), Z, add(grab, (-.14, -.10, -.55))),
-              (e(.60), Z, add(grab, (-.01, 0, -.17))), (e(.70), Z, add(grab, (0, 0, -.04))), (e(.75), Z, grab)]
-        k = {}
-        if empty:
-            gun += [(.72, (8, -14, 6), (-.01, 0, .02)), (.80, (10, 20, 4), (0, 0, .02)), (.88, (4, 4, 0), (0, -.025, .01)), (1, Z, Z)]
-            lh += [(.72, Z, handle), (.80, Z, add(handle, (0, -.085, 0))), (.83, Z, add(handle, (0, -.085, 0))),
-                   (.86, Z, add(handle, (-.04, -.06, -.02))), (1, Z, Z)]
-            k["charge"] = keys(n, (0, Z, Z), (.72, Z, Z), (.80, Z, (0, -.085, 0)), (.83, Z, (0, -.085, 0)), (.86, Z, Z), (1, Z, Z))
-            k["bolt"] = keys(n, (0, Z, (0, -.05, 0)), (.72, Z, (0, -.05, 0)), (.83, Z, (0, -.05, 0)), (.86, Z, Z), (1, Z, Z))
-        else:
-            gun += [(.92, Z, Z), (1, Z, Z)]
-            lh += [(.92, Z, Z), (1, Z, Z)]
-        k.update({"gun": keys(n, *gun), "mag": keys(n, *mag), "lhand": keys(n, *lh)})
-        action(a, "reload_empty" if empty else "reload", k)
+    box_mag_reload(a, (-.005, -.145, -.088), (-.075, -.010, .112))
     save("smg")
 
 def shell(m, c, bone):
@@ -686,6 +761,10 @@ def shell(m, c, bone):
     x, y, z = c
     m.cyl((x, y - .032, z), (x, y - .018, z), .0135, "yellow", bone, 12)
     m.cyl((x, y - .018, z), (x, y + .032, z), .0125, "red", bone, 12)
+
+SHELL_REST = (0, .300, .004)       # inside the magazine tube, so display copies never show it
+SHELL_HAND = (.005, .350, -.058)   # at the left hand
+SHELL_AWAY = (0, -1.0, -.5)        # behind the camera whenever nothing is being loaded
 
 def build_shotgun():
     """Pump-action shotgun with separate pump, trigger and live/spent shells."""
@@ -726,7 +805,7 @@ def build_shotgun():
     grip_hand(m, [(-.094, -.048), (-.108, -.065), (-.119, -.083)], .020, (-.168, -.052), .026,
               trigger=(-.034, -.061), knuckle=(-.108, -.034))
     support_hand(m, .350, -.034, .029)
-    shell(m, (.005, .350, -.058), "load")   # hidden in the glove until it is fed
+    shell(m, SHELL_REST, "load")   # modelled inside the magazine tube; the animations move it
     bones = [("root", (0, 0, 0), (0, .1, 0), None), ("gun", (0, 0, 0), (0, .15, 0), "root"),
              ("lhand", (0, .35, -.058), (0, .43, -.058), "gun"), ("load", (.005, .35, -.058), (.005, .39, -.058), "lhand"),
              ("pump", (0, .35, 0), (0, .43, 0), "gun"), ("trigger", (0, -.040, -.043), (0, -.008, -.043), "gun")]
@@ -735,16 +814,20 @@ def build_shotgun():
 
 def shotgun_anims(a):
     z = (0, 0, 0)
+    offset = lambda p: tuple(b - r for b, r in zip(p, SHELL_REST))
+    away = offset(SHELL_AWAY)
+    held = lambda d: offset(tuple(h + x for h, x in zip(SHELL_HAND, d)))
+    stow = [(1, z, away)]
     def pump_stroke(start):
         """12 frames: rack back and slam forward (the game throws the spent shell)."""
         back = (0, -.115, 0)
         return [(start, z, z), (start + 5, z, back), (start + 7, z, back), (start + 12, z, z)]
-    action(a, "idle", {"gun": [(1, z), (30, (.7, 0, 0), (0, 0, .004)), (60, z)]})
+    action(a, "idle", {"gun": [(1, z), (30, (.7, 0, 0), (0, 0, .004)), (60, z)], "load": stow})
     stroke = pump_stroke(9)
     action(a, "fire", {"gun": [(1, z), (3, (13, 0, 2), (0, -.095, .02)), (8, (4, 0, 0), (0, -.02, 0)),
                                (14, (3, -10, 0)), (24, z)],
                        "trigger": [(1, z), (2, PULL), (8, z)],
-                       "pump": [(1, z)] + stroke + [(25, z)], "lhand": [(1, z)] + stroke + [(25, z)]})
+                       "pump": [(1, z)] + stroke + [(25, z)], "lhand": [(1, z)] + stroke + [(25, z)], "load": stow})
     # shell-by-shell loading: roll the port into view, feed, repeat, return
     pose = ((16, 38, 7), (-.035, .01, .025))
     port = (0, -.285, -.012)      # thumb at the loading gate
@@ -753,18 +836,18 @@ def shotgun_anims(a):
     out = (.0, .012, .045)        # shell offset: pinched above the glove
     action(a, "reload_start", {"gun": [(1, z), (11, *pose)],
                                "lhand": [(1, z), (6, z, (-.04, -.18, -.14)), (11, z, pouch)],
-                               "load": [(1, z, z), (11, z, out)]})
+                               "load": [(1, z, away), (10, z, away), (11, z, held(out))]})
     action(a, "reload_shell", {"gun": [(1, *pose), (9, (17, 40, 7), (-.035, .01, .027)), (11, (14, 36, 7), (-.035, .004, .022)), (15, *pose)],
                                "lhand": [(1, z, pouch), (6, z, below), (10, z, port), (12, z, (0, -.255, -.012)), (15, z, pouch)],
-                               "load": [(1, z, out), (6, (0, 0, 0), out), (10, z, (0, .035, .048)), (12, z, (0, .115, .075)),
-                                        (13, z, z), (15, z, out)]})
+                               "load": [(1, z, held(out)), (6, z, held(out)), (10, z, held((0, .035, .048))),
+                                        (12, z, held((0, .115, .075))), (13, z, away), (14, z, away), (15, z, held(out))]})
     action(a, "reload_end", {"gun": [(1, *pose), (11, z)], "lhand": [(1, z, pouch), (6, z, (-.04, -.15, -.12)), (11, z, z)],
-                             "load": [(1, z, z)]})
+                             "load": stow})
     stroke = pump_stroke(11)
     action(a, "reload_end_pump", {"gun": [(1, *pose), (11, z), (16, (6, -8, 0)), (24, z)],
                                   "lhand": [(1, z, pouch), (6, z, (-.04, -.15, -.12))] + stroke + [(25, z)],
-                                  "pump": [(1, z)] + stroke + [(25, z)], "load": [(1, z, z)]})
-    action(a, "raise", {"gun": [(1, (-45, 0, 0), (0, -.08, -.25)), (12, z)]})
+                                  "pump": [(1, z)] + stroke + [(25, z)], "load": stow})
+    action(a, "raise", {"gun": [(1, (-45, 0, 0), (0, -.08, -.25)), (12, z)], "load": stow})
 
 def build_arc():
     """Coil rifle: twin accelerator rails, venting shroud and a twist-lock cell."""
@@ -966,6 +1049,40 @@ def build_props():
     m.box((.45, -1.35, .91), (.8, .9, .04), "rust", rot=(3, 0, 8))
     static("car", m)
 
+    reset(); m = Mesh()  # first aid case (green with a white cross)
+    m.box((0, 0, .095), (.48, .30, .19), "medgreen", bevel=.035)
+    m.box((0, 0, .095), (.49, .31, .018), "gunmetal", bevel=.004)
+    for w, h in ((.17, .055), (.055, .17)):
+        m.box((0, 0, .192), (w, h, .008), "white")
+        m.box((0, -.152, .10), (w * .8, .006, (h if h < w else .13) * .8), "white")
+    for x in (-.17, .17): m.box((x, -.155, .11), (.045, .014, .05), "steel", bevel=.004)
+    m.tube((-.07, .05, .19), (-.06, .05, .235), .012, .012, "polymer", sides=8)
+    m.tube((-.06, .05, .235), (.06, .05, .235), .012, .012, "polymer", sides=8)
+    m.tube((.06, .05, .235), (.07, .05, .19), .012, .012, "polymer", sides=8)
+    static("medkit", m)
+
+    reset(); m = Mesh()  # open ammunition chest on legs, front faces -Y
+    for x in (-.50, .50):
+        for y in (-.22, .22): m.box((x, y, .22), (.07, .07, .44), "gunmetal", bevel=.008)
+    m.box((0, 0, .46), (1.18, .60, .06), "gunmetal", bevel=.012)
+    for y in (-.27, .27): m.box((0, y, .62), (1.14, .045, .28), "olive", bevel=.012)
+    for x in (-.55, .55): m.box((x, 0, .62), (.045, .50, .28), "olive", bevel=.012)
+    m.box((0, .36, .94), (1.14, .045, .40), "olive", rot=(-16, 0, 0), bevel=.012)
+    m.box((0, -.296, .62), (.62, .008, .13), "yellow")
+    for i in range(5):
+        x = -.42 + i * .21
+        m.box((x, .06, .66), (.17, .30, .22), "olive", bevel=.012)
+        for r in range(4):
+            for c in range(3):
+                p = (x - .05 + c * .05, -.04 + r * .065, .77)
+                m.cyl(p, (p[0], p[1], .815), .016, "yellow", sides=8)
+                m.tube((p[0], p[1], .815), (p[0], p[1], .85), .014, .002, "rust", sides=8)
+    for i in range(7):
+        x = -.45 + i * .15
+        m.cyl((x, -.20, .66), (x, -.20, .76), .033, "red", sides=10)
+        m.cyl((x, -.20, .64), (x, -.20, .66), .036, "yellow", sides=10)
+    static("ammocrate", m)
+
     reset(); m = Mesh()  # street lamp
     m.cyl((0, 0, 0), (0, 0, .5), .16, "gunmetal"); m.cyl((0, 0, .4), (0, 0, 4.2), .065, "gunmetal")
     m.tube((0, 0, 4.15), (0, -.7, 4.35), .05, .04, "gunmetal", sides=8)
@@ -1044,7 +1161,7 @@ if __name__ == "__main__":
     build_infected("infected")
     build_infected("brute", heavy=True)
     build_mite()
-    build_pistol(); build_smg(); build_shotgun(); build_arc(); build_tether(); build_wrench()
+    build_pistol(); build_smg(); build_hk433(); build_shotgun(); build_arc(); build_tether(); build_wrench()
     build_props()
     build_pipe()
     build_player()
