@@ -79,10 +79,25 @@ func _run() -> void:
 	await frames(5)
 	check("key skips intro", ended[0] == 2 and not game.running)
 
-	game.menu_button()
+	var menu: GameMenu = game.hud.menu
+	check("title menu", menu.visible and menu.entries() == ["CLOCK IN", "OPTIONS", "CONTROLS", "QUIT"], str(menu.entries()))
+	check("title has a live scene", game.menu_scene != null and game.menu_scene.camera.current and not game.player.visible)
+	menu.entry("OPTIONS").pressed.emit()
+	var opened := menu.window_open()
+	menu.close_window()
+	menu.entry("CONTROLS").pressed.emit()
+	check("menu windows open and close", opened and menu.window_open())
+	menu.close_window()
+	menu.entry("CLOCK IN").pressed.emit()
 	var p = game.player
 	p.god = true
 	await wait(0.3)
+	check("clock in starts the game", game.running and not menu.visible and game.menu_scene == null and p.camera.current and p.visible)
+	game.pause()
+	check("pause menu", menu.visible and menu.entries().has("RESUME") and menu.entries().has("MAIN MENU"))
+	game.menu_button()
+	await frames(2)
+	await foley_and_body()
 
 	# movement
 	var start: Vector3 = p.global_position
@@ -459,6 +474,71 @@ func pose(kind: String, pos: Vector3, face: Vector3, anim: String, t: float) -> 
 	z._anim.play(anim)
 	z._anim.seek(t, true)
 	z._anim.pause()
+
+## Hands, triggers, shell ejection, reload sounds, player body and water hits.
+func foley_and_body() -> void:
+	var p = game.player
+	var home: Vector3 = p.global_position
+	Input.action_press("forward")
+	await wait(0.5)
+	var walking: String = p.body.animation()
+	Input.action_release("forward")
+	await wait(0.7)
+	check("body walks and stands", walking == "walk" and p.body.animation() == "idle", walking + " / " + p.body.animation())
+	var upper: MeshInstance3D = p.body.find_child("upper", true, false)
+	var legs: MeshInstance3D = p.body.find_child("legs", true, false)
+	check("legs seen, upper body only casts shadow", legs != null and upper != null
+		and upper.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		and legs.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+	for model in ["pistol", "smg", "shotgun", "arcrifle", "tether"]:
+		var node: Node = load("res://models/%s.glb" % model).instantiate()
+		var skel: Skeleton3D = node.find_children("*", "Skeleton3D", true, false)[0]
+		var ap: AnimationPlayer = node.find_children("*", "AnimationPlayer", true, false)[0]
+		var anim: Animation = ap.get_animation("fire")
+		var moves := false
+		for i in anim.get_track_count():
+			if str(anim.track_get_path(i)).ends_with(":trigger") and anim.track_get_type(i) == Animation.TYPE_ROTATION_3D:
+				var rest: Quaternion = anim.rotation_track_interpolate(i, 0.0)
+				moves = moves or rest.angle_to(anim.rotation_track_interpolate(i, 0.05)) > 0.15
+		check("%s has a working trigger" % model, skel.find_bone("trigger") >= 0 and moves)
+		node.free()
+	p.give_weapon("shotgun")
+	await wait(0.5)
+	game.fx.casings.clear()
+	p.fire()
+	await wait(0.2)
+	var early: int = game.fx.casings.size()
+	await wait(0.35)
+	check("shotgun shell leaves on the pump", early == 0 and game.fx.casings.size() == 1 and game.fx.casings[0].kind == "shell")
+	for id in ["pistol", "smg", "arc"]:
+		p.slots = [p._new_weapon(id)]
+		p.slot = 0
+		p.mode = "gun"
+		p._equip(Defs.WEAPONS[id].model)
+		await wait(0.5)
+		p.slots[0].mag = 1
+		p.reload()
+		var queued: int = p._cues.size()
+		var missing: Array = p._cues.filter(func(c): return not ResourceLoader.exists("res://sounds/%s.wav" % c[1]))
+		await wait(Defs.WEAPONS[id].reload + 0.2)
+		check("%s reload sounds" % id, queued >= 4 and missing.is_empty() and p._cues.is_empty(), "cues=%d" % queued)
+	p.reload()
+	p.slots[0].mag = 1
+	p.reload()
+	p.equip_tether()
+	check("switching cancels reload sounds", p._cues.is_empty())
+	var pool: Water = game.level.waters[1]
+	var spot := pool.global_position
+	var before: int = pool._next
+	var wet: bool = game.shot_water(spot + Vector3(0, 1.6, -1.5), spot + Vector3(0, -0.3, 0.3))
+	var dry: bool = game.shot_water(Vector3(5, 1.6, 12), Vector3(5, 0, 9))
+	check("shots disturb water", wet and not dry and pool._next != before)
+	p.slots = [p._new_weapon("pistol")]
+	p.slot = 0
+	p.mode = "gun"
+	p._equip("pistol")
+	place(home, home + Vector3(0, 1.6, -5))
+	await wait(0.4)
 
 func _shots() -> void:
 	var p = game.player

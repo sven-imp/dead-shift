@@ -5,7 +5,18 @@ const WALK := 4.4
 const SPRINT := 6.8
 const EYE := 1.62
 # ejection port of each case-throwing gun, in view-model space (the arc rifle is caseless)
-const EJECT_PORTS := {"pistol": Vector3(0.022, 0.052, -0.042), "smg": Vector3(0.028, 0.033, -0.062)}
+const EJECT_PORTS := {"pistol": Vector3(0.022, 0.052, -0.042), "smg": Vector3(0.028, 0.033, -0.062),
+	"shotgun": Vector3(0.03, 0.037, -0.04)}
+const SHELL_EJECT_DELAY := 0.4   # the moment the pump reaches the back of its stroke
+# reload sounds, as fractions of the reload time, matched to the animation keys
+const CUES := {
+	"pistol": [[0.14, "mag_release"], [0.19, "mag_out"], [0.38, "cloth"], [0.60, "mag_in"]],
+	"pistol_empty": [[0.14, "mag_release"], [0.19, "mag_out"], [0.38, "cloth"], [0.60, "mag_in"], [0.83, "slide_release"]],
+	"smg": [[0.19, "mag_release"], [0.24, "mag_out"], [0.42, "cloth"], [0.72, "mag_in"]],
+	"smg_empty": [[0.15, "mag_release"], [0.20, "mag_out"], [0.35, "cloth"], [0.60, "mag_in"], [0.76, "bolt_back"], [0.84, "bolt_forward"]],
+	"arc": [[0.09, "vent_open"], [0.19, "cell_twist"], [0.27, "cell_out"], [0.44, "cloth"], [0.62, "cell_in"], [0.68, "cell_twist"],
+		[0.78, "vent_close"], [0.80, "charge"]],
+}
 
 var game
 var camera: Camera3D
@@ -22,7 +33,7 @@ var mode := "gun"            # gun, tether
 var held: PhysProp
 var yaw := 0.0
 var pitch := 0.0
-var sensitivity := 0.0022
+var sensitivity: float = GameMenu.sensitivity * 0.001
 
 var _views := {}
 var _view: Node3D
@@ -42,6 +53,9 @@ var _flash_t := 0.0
 var _hum: AudioStreamPlayer
 var _invuln := 0.0
 var _shake := 0.0
+var _cues: Array = []      # [seconds left, sound]
+var _eject_in := -1.0      # shotgun shell waiting for the pump
+var body: PlayerBody
 
 func _ready() -> void:
 	collision_layer = Defs.L_PLAYER
@@ -91,6 +105,9 @@ func _ready() -> void:
 	_hum.volume_db = -8
 	add_child(_hum)
 	_hum.finished.connect(func(): if held: _hum.play())
+	body = PlayerBody.new()
+	add_child(body)
+	flashlight.shadow_caster_mask = 0xFFFFFFFF & ~(1 << (PlayerBody.LAYER - 1))
 	slots = [_new_weapon("pistol")]
 	_equip("pistol")
 
@@ -118,6 +135,8 @@ func weapon_name() -> String:
 
 # ------------------------------------------------------------------ view models
 func _equip(model_name: String) -> void:
+	_cues.clear()
+	_eject_in = -1.0
 	if _view:
 		_view.visible = false
 	if not _views.has(model_name):
@@ -302,6 +321,7 @@ func _physics_process(delta: float) -> void:
 	_cool = maxf(0.0, _cool - delta)
 	_flash_t -= delta
 	_flash.light_energy = 3.0 if _flash_t > 0 else 0.0
+	body.visible = not down
 	if down:
 		camera.position.y = lerpf(camera.position.y, 0.35, delta * 4)
 		camera.rotation.z = lerpf(camera.rotation.z, 1.0, delta * 3)
@@ -339,6 +359,8 @@ func _physics_process(delta: float) -> void:
 	_holder.rotation = _holder.rotation.lerp(sprint_pose, minf(1.0, delta * 10))
 	_holder.position = Vector3(0.11 + cos(_bob) * 0.006, -0.108 - absf(sin(_bob)) * 0.008, -0.27)
 
+	body.move(Basis(Vector3.UP, -yaw) * velocity, is_on_floor(), delta)
+	_timed_effects(delta)
 	_weapons(delta, sprinting)
 	_interact()
 
@@ -385,6 +407,7 @@ func reload() -> void:
 		_was_empty = w.mag == 0
 		_shell_step = "start"
 		_reloading = _shell_anim("reload_start", 0.35)
+		_cues = [[0.05, "cloth"]]
 		return
 	var time: float = Defs.WEAPONS[w.id].reload
 	if perks.has("hands"):
@@ -394,7 +417,10 @@ func reload() -> void:
 	_anim.clear_queue()
 	_play(clip, _anim.get_animation(clip).length / time)
 	_anim.clear_queue()
-	Sfx.play("reload", -2.0, 1.4 / time)
+	_cues.clear()
+	var set_name: String = w.id + ("_empty" if clip == "reload_empty" else "")
+	for c in CUES.get(set_name, []):
+		_cues.append([c[0] * time, c[1]])
 
 func _shell_anim(name: String, time: float) -> float:
 	if perks.has("hands"):
@@ -429,7 +455,7 @@ func _reload_shells(delta: float, w: Dictionary) -> void:
 		_shell_step = "end"
 		if _was_empty:
 			_reloading = _shell_anim("reload_end_pump", 0.7)
-			Sfx.play("pump", -1.0)
+			_cues = [[_reloading * 0.42, "pump_back"], [_reloading * 0.7, "pump_forward"]]
 		else:
 			_reloading = _shell_anim("reload_end", 0.35)
 	else:
@@ -449,12 +475,13 @@ func fire() -> void:
 	var clip := "fire_last" if w.mag == 0 and _anim.has_animation("fire_last") else "fire"
 	_anim.clear_queue()
 	_play(clip, maxf(1.0, _anim.get_animation(clip).length / d.delay))
-	if EJECT_PORTS.has(w.id):
-		var port: Vector3 = EJECT_PORTS[w.id]
-		game.fx.casing(camera.global_transform * Transform3D(Basis(), _holder.position + port * _holder.scale.x), velocity, w.id == "pistol")
+	if d.has("shells"):
+		_eject_in = SHELL_EJECT_DELAY
+	elif EJECT_PORTS.has(w.id):
+		_eject(w.id, "pistol" if w.id == "pistol" else "rifle")
 	Sfx.play(d.sound, -3.0, randf_range(0.95, 1.05) * (0.85 if w.upgraded else 1.0))
 	if d.has("shells"):
-		get_tree().create_timer(0.3, false).timeout.connect(func(): Sfx.play("pump", -2.0))
+		_cues = [[0.31, "pump_back"], [0.55, "pump_forward"]]
 	_flash_t = 0.05
 	_flash.light_color = Color(0.3, 1.0, 0.4) if w.id == "arc" else (Color(0.4, 0.7, 1.0) if w.upgraded else Color(1.0, 0.7, 0.35))
 	pitch = clampf(pitch + (0.035 if w.id == "shotgun" else 0.008), -1.5, 1.5)
@@ -483,6 +510,7 @@ func fire() -> void:
 				c.hit_by_bullet(dir)
 			else:
 				game.spark(r.position)
+		game.shot_water(camera.global_position, end)
 		if i < 3:
 			var muzzle: Vector3 = camera.global_transform * Vector3(0.11, -0.09, -0.6)
 			game.tracer(muzzle, end, _flash.light_color, 0.025 if w.id == "arc" else 0.006)
@@ -497,6 +525,21 @@ func fire() -> void:
 	if total_hit:
 		game.hud.hitmarker(any_kill)
 		Sfx.play("headshot" if any_head else "hit", -6.0)
+
+func _eject(id: String, kind: String) -> void:
+	var port: Vector3 = EJECT_PORTS[id]
+	game.fx.casing(camera.global_transform * Transform3D(Basis(), _holder.position + port * _holder.scale.x), velocity, kind)
+
+func _timed_effects(delta: float) -> void:
+	if _eject_in > 0.0:
+		_eject_in -= delta
+		if _eject_in <= 0.0:
+			_eject("shotgun", "shell")
+	for c in _cues:
+		c[0] -= delta
+		if c[0] <= 0.0:
+			Sfx.play(c[1], -3.0, randf_range(0.97, 1.03))
+	_cues = _cues.filter(func(c): return c[0] > 0.0)
 
 func _arc_chain(from: Vector3, hits: Dictionary, dmg: float) -> void:
 	var count := 0

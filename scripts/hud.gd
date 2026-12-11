@@ -16,10 +16,8 @@ var _fps_hint: Label
 var _vignette: TextureRect
 var _marker: Label
 var _cross: Control
-var _menu: Control
-var _menu_title: Label
-var _menu_text: Label
-var _start_button: Button
+var menu: GameMenu
+var _game_ui: Control
 var _banner_t := 0.0
 var _marker_t := 0.0
 var _hurt_t := 0.0
@@ -32,7 +30,7 @@ func _label(size: int, color: Color, preset: int, offset: Vector2, align := HORI
 	l.add_theme_constant_override("outline_size", 6)
 	l.horizontal_alignment = align
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(l)
+	_game_ui.add_child(l)
 	l.set_anchors_preset(preset)
 	l.position = Vector2.ZERO
 	l.size = Vector2(width, size * 1.4)
@@ -75,10 +73,16 @@ func _ready() -> void:
 	_vignette.modulate.a = 0
 	_root.add_child(_vignette)
 
+	# everything that only belongs on screen during play
+	_game_ui = Control.new()
+	_game_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_game_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_game_ui)
+
 	_cross = Control.new()
 	_cross.set_anchors_preset(Control.PRESET_CENTER)
 	_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_cross)
+	_game_ui.add_child(_cross)
 	for r in [Rect2(-1, -11, 2, 7), Rect2(-1, 4, 2, 7), Rect2(-11, -1, 7, 2), Rect2(4, -1, 7, 2), Rect2(-1, -1, 2, 2)]:
 		var c := ColorRect.new()
 		c.color = Color(0.95, 0.95, 0.9, 0.85)
@@ -98,75 +102,18 @@ func _ready() -> void:
 	_banner = _label(40, Color.WHITE, Control.PRESET_CENTER_TOP, Vector2(-450, 110), HORIZONTAL_ALIGNMENT_CENTER, 900)
 	_status = _label(20, Color(0.95, 0.9, 0.7), Control.PRESET_TOP_LEFT, Vector2(28, 20))
 	_fps_hint = _label(16, Color(0.7, 0.75, 0.75), Control.PRESET_TOP_RIGHT, Vector2(-420, 20), HORIZONTAL_ALIGNMENT_RIGHT, 390)
-	_build_menu()
+	menu = GameMenu.new()
+	menu.game = game
+	menu.visible = false
+	add_child(menu)
 
-func _build_menu() -> void:
-	_menu = ColorRect.new()
-	_menu.color = Color(0.02, 0.025, 0.03, 0.78)
-	_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_menu)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_menu.add_child(center)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	center.add_child(v)
-	_menu_title = Label.new()
-	_menu_title.add_theme_font_size_override("font_size", 72)
-	_menu_title.add_theme_color_override("font_color", Color(0.93, 0.5, 0.12))
-	_menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(_menu_title)
-	_menu_text = Label.new()
-	_menu_text.add_theme_font_size_override("font_size", 18)
-	_menu_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(_menu_text)
-	_start_button = Button.new()
-	_start_button.custom_minimum_size = Vector2(300, 48)
-	_start_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_start_button.pressed.connect(func(): game.menu_button())
-	v.add_child(_start_button)
-	for e in [["Mouse sensitivity", 0.5, 5.0, 2.2, func(x): game.player.sensitivity = x * 0.001],
-			["Volume", 0.0, 1.0, 0.8, func(x): AudioServer.set_bus_volume_db(0, linear_to_db(x))]]:
-		var row := HBoxContainer.new()
-		row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		var l := Label.new()
-		l.text = e[0]
-		l.custom_minimum_size.x = 170
-		row.add_child(l)
-		var s := HSlider.new()
-		s.min_value = e[1]
-		s.max_value = e[2]
-		s.step = 0.05
-		s.value = e[3]
-		s.custom_minimum_size = Vector2(220, 20)
-		s.value_changed.connect(e[4])
-		row.add_child(s)
-		v.add_child(row)
-	var quality := CheckButton.new()
-	quality.text = "High quality graphics"
-	quality.button_pressed = high_quality
-	quality.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	quality.toggled.connect(func(on: bool):
-		high_quality = on
-		game.level.apply_quality(on))
-	v.add_child(quality)
-	var quit := Button.new()
-	quit.text = "Quit"
-	quit.custom_minimum_size = Vector2(300, 36)
-	quit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	quit.pressed.connect(func(): get_tree().quit())
-	v.add_child(quit)
-
-const CONTROLS := "WASD move    Shift sprint    Space jump\nLeft click shoot    R reload    V wrench    F flashlight\n1 / 2 / wheel switch weapons    Q or 3 mag-tether\nTether: right click grabs junk, left click hurls it\nE buy, use, or hold to repair windows    Esc pause"
-
-func show_menu(title: String, text: String, button: String) -> void:
-	_menu_title.text = title
-	_menu_text.text = text
-	_start_button.text = button
-	_menu.visible = true
+func show_menu(mode: String, summary := "") -> void:
+	menu.open(mode, summary)
+	_game_ui.visible = mode != "title"
 
 func hide_menu() -> void:
-	_menu.visible = false
+	menu.visible = false
+	_game_ui.visible = true
 
 func set_prompt(t: String) -> void:
 	_prompt.text = t
@@ -212,7 +159,7 @@ func _process(delta: float) -> void:
 		s.append("DOUBLE POINTS %d" % ceili(game.double_points))
 	_status.text = "\n".join(s)
 	_fps_hint.text = "infected left: %d" % game.remaining()
-	_cross.visible = not _menu.visible and not p.down
+	_cross.visible = not menu.visible and not p.down
 
 func _tally(n: int) -> String:
 	if n > 10:

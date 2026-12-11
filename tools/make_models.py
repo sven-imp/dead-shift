@@ -378,18 +378,141 @@ def build_mite():
     action(a, "death", death)
     save("mite")
 
+# ---------------------------------------------------------------- the player
+def build_player():
+    """The night-shift worker. "legs" is what you see looking down; "upper" only casts a shadow."""
+    reset(); random.seed(5)
+    low, up = Mesh(), Mesh()
+    low.tube((0, 0, .93), (0, 0, 1.09), .135, .125, "pants", "hips", 14)
+    low.cyl((0, 0, 1.07), (0, 0, 1.13), .128, "orange", "hips", 14)            # hem of the hi-vis vest
+    low.cyl((0, 0, 1.09), (0, 0, 1.108), .131, "white", "hips", 14)
+    up.tube((0, 0, 1.13), (0, 0, 1.28), .128, .142, "orange", "spine", 14)
+    low.box((0, 0, 1.005), (.29, .25, .052), "boot", "hips", bevel=.012)       # tool belt
+    low.box((0, -.132, 1.005), (.05, .015, .038), "steel", "hips", bevel=.004)
+    for x in (.145, -.145):
+        low.box((x, -.03, .965), (.06, .10, .11), "boot", "hips", bevel=.016)
+    for s, x in (("L", 1), ("R", -1)):
+        hip, knee, ankle = (x * .105, 0, .94), (x * .12, -.01, .52), (x * .12, 0, .14)
+        low.tube(hip, knee, .087, .064, "pants", "thigh." + s, 12)
+        low.box((x * .113, -.062, .73), (.105, .035, .14), "pants", "thigh." + s, bevel=.014)   # cargo pocket
+        low.tube(knee, ankle, .062, .050, "pants", "shin." + s, 12)
+        low.box((x * .12, -.062, .53), (.10, .03, .11), "polymer", "shin." + s, bevel=.012)     # knee pad
+        low.cyl((x * .12, -.003, .09), (x * .12, 0, .23), .060, "boot", "shin." + s, 12)
+        low.box((x * .12, -.045, .062), (.115, .23, .085), "boot", "shin." + s, bevel=.032)
+        low.box((x * .12, -.045, .014), (.124, .245, .028), "tyre", "shin." + s, bevel=.006)
+        sh, el, wr = (x * .22, 0, 1.45), (x * .27, 0, 1.18), (x * .29, -.02, .90)
+        up.tube(sh, el, .062, .048, "sleeve", "upperarm." + s, 10)
+        up.tube(el, wr, .047, .034, "sleeve", "forearm." + s, 10)
+        up.box((x * .292, -.025, .85), (.045, .08, .095), "glove", "forearm." + s, bevel=.016)
+    up.tube((0, 0, 1.31), (0, 0, 1.46), .145, .160, "orange", "chest", 14)
+    for x in (.14, -.14):
+        up.ball((x, 0, 1.45), .09, "sleeve", "chest")
+    up.tube((0, 0, 1.52), (0, 0, 1.62), .055, .052, "skin_dark", "chest", 10)
+    up.ball((0, -.01, 1.70), .105, "skin_dark", "head", (.95, 1.0, 1.1), 3)
+    up.ball((0, 0, 1.76), .125, "yellow", "head", (1, 1.08, .72), 3)           # hard hat
+    up.cyl((0, -.01, 1.745), (0, -.01, 1.757), .145, "yellow", "head", 16)
+    bones = humanoid_bones(1.0)
+    a = rig("legs", low, bones)
+    me = up.make("upper")
+    me.parent = a
+    groups = {b[0]: me.vertex_groups.new(name=b[0]) for b in bones}
+    for i, bn in enumerate(up.vb):
+        groups[bn].add([i], 1.0, 'REPLACE')
+    me.modifiers.new("Armature", 'ARMATURE').object = a
+    # arms held forward as if shouldering a gun (seen only as a shadow)
+    arms = {"upperarm.L": (-48, 0, -12), "upperarm.R": (-30, 0, 10), "forearm.L": (-40, 0, -20), "forearm.R": (-62, 0, 18)}
+    def hold(n): return {k: [(1, v), (n, v)] for k, v in arms.items()}
+    idle = hold(61)
+    idle["spine"] = [(1, Z), (30, (1.2, 0, 0)), (61, Z)]
+    action(a, "idle", idle)
+    for name, n, swing, knee, bob, lean in (("walk", 30, 26, 44, .028, 2), ("run", 20, 40, 78, .055, 5)):
+        k = hold(n + 1)
+        def add(bone, f, r, l=Z): k.setdefault(bone, []).append((f, r, l))
+        for i in range(13):
+            t = i / 12.0; f = 1 + t * n
+            sn, cs = math.sin(2 * math.pi * t), math.cos(2 * math.pi * t)
+            add("thigh.L", f, (-swing * sn - 3, 0, 0)); add("thigh.R", f, (swing * sn - 3, 0, 0))
+            add("shin.L", f, (max(0, cs) * knee + 4, 0, 0)); add("shin.R", f, (max(0, -cs) * knee + 4, 0, 0))
+            add("hips", f, (0, 0, sn * 4), (0, 0, abs(cs) * bob - bob))
+            add("spine", f, (lean, 0, -sn * 4))
+        action(a, name, k)
+    jump = hold(16)
+    jump.update({"thigh.L": [(1, Z), (9, (-48, 0, 0)), (16, (-38, 0, 0))], "shin.L": [(1, Z), (9, (72, 0, 0)), (16, (60, 0, 0))],
+                 "thigh.R": [(1, Z), (9, (-14, 0, 0)), (16, (-8, 0, 0))], "shin.R": [(1, Z), (9, (46, 0, 0)), (16, (36, 0, 0))]})
+    action(a, "jump", jump)
+    save("player")
+
 # ---------------------------------------------------------------- first person weapons
-def hand(m, pos, bone, left=False):
-    x, y, z = pos
-    sx = -1 if left else 1
-    m.box((x + .005 * sx, y, z), (.075, .075, .095), "glove", bone, bevel=.022)
-    for i in range(3):
-        m.tube((x + .035 * sx, y + .03, z + .028 - i * .028), (x - .035 * sx, y + .045, z + .028 - i * .028), .014, .013, "glove", bone, 6)
-    m.tube((x - .02 * sx, y - .01, z + .045), (x - .035 * sx, y + .055, z + .05), .017, .013, "glove", bone, 6)
-    wrist = (x + .025 * sx, y - .06, z - .02)
-    elbow = (x + .26 * sx, y - .47, z - .34)
-    m.tube((x, y - .03, z), wrist, .038, .036, "glove", bone, 8)
-    m.tube(wrist, elbow, .046, .085, "sleeve", bone, 10)
+def digit(m, pts, r, bone):
+    """A finger or thumb as a chain of rounded joints, thinning to the tip."""
+    for i, (p, q) in enumerate(zip(pts, pts[1:])):
+        m.tube(p, q, r * (1 - .09 * i), r * (1 - .09 * (i + 1)), "glove", bone, 8)
+
+def forearm(m, heel, wrist, side, bone):
+    elbow = (wrist[0] + .235 * side, wrist[1] - .41, wrist[2] - .32)
+    m.tube(heel, wrist, .030, .031, "glove", bone, 10)
+    m.tube(wrist, elbow, .042, .082, "sleeve", bone, 10)
+
+def grip_hand(m, fingers, w, back, top, trigger=None, knuckle=None, bone="gun"):
+    """Right hand wrapped around a grip of half width w.
+    fingers: [(y, z)] on the front strap, below the trigger guard.  back: (y, z) of the back strap.
+    top: height the thumb passes over the back of the grip.
+    trigger: (y, z) of the finger face; the last joint rides the trigger bone."""
+    side = w + .010
+    by, bz = back
+    for y, z in fingers:
+        digit(m, [(side, y - .030, z), (side - .004, y + .004, z), (.002, y + .012, z - .002), (-side + .003, y - .006, z - .004)], .0108, bone)
+    ky = sum(f[0] for f in fingers) / len(fingers) - .030
+    kz = sum(f[1] for f in fingers) / len(fingers)
+    # palm along the right side and the heel behind the back strap
+    m.tube((side + .002, by + .012, bz - .004), (side, ky, kz + .006), .017, .014, "glove", bone, 10)
+    m.tube((side + .001, by + .012, bz + .010), (side - .002, ky, fingers[0][1] + .008), .014, .012, "glove", bone, 10)
+    m.tube((.008, by - .008, top - .008), (.010, by - .006, bz - .030), .019, .022, "glove", bone, 10)
+    # thumb over the top of the grip and forward along the left side
+    digit(m, [(side - .006, by + .004, top - .004), (0, by - .004, top + .008), (-side, by + .024, top + .002), (-side + .002, by + .056, top)], .0125, bone)
+    if trigger:
+        ty, tz = trigger
+        k = knuckle
+        mid = (side - .004, ty - .012, tz + .002)
+        digit(m, [(side + .001, k[0], k[1]), mid], .0108, bone)
+        digit(m, [mid, (.010, ty + .006, tz - .002), (.000, ty + .004, tz - .003)], .0096, "trigger")
+    else:
+        y, z = fingers[0][0] + .006, fingers[0][1] + .026
+        digit(m, [(side, y - .030, z), (side - .004, y + .004, z), (.002, y + .012, z), (-side + .003, y - .006, z)], .0108, bone)
+    forearm(m, (.012, by - .006, bz - .022), (.030, by - .050, bz - .048), 1, bone)
+
+def support_hand(m, y, bottom, w, x=0.0, bone="lhand"):
+    """Left hand cradling a forend from below: fingers up the far side, thumb on the near side."""
+    z = bottom - .013
+    m.box((x - .002, y, z), (w * 1.7, .084, .027), "glove", bone, bevel=.012)
+    for i in range(4):
+        fy = y + .031 - i * .0205
+        digit(m, [(x + w * .5, fy, z), (x + w + .008, fy + .002, bottom + .002), (x + w + .006, fy + .003, bottom + .026), (x + w - .006, fy + .004, bottom + .040)], .0102, bone)
+    digit(m, [(x - w * .6, y - .030, z), (x - w - .008, y - .002, bottom + .004), (x - w - .007, y + .030, bottom + .018), (x - w - .004, y + .054, bottom + .022)], .0128, bone)
+    forearm(m, (x - w * .35, y - .030, z - .002), (x - w - .012, y - .074, z - .018), -1, bone)
+
+def cup_hand(m, fingers, w, bone="lhand"):
+    """Two-handed pistol hold: the left fingers close over the right ones."""
+    side = w + .016
+    for y, z in fingers:
+        digit(m, [(-side, y - .032, z - .008), (-side + .004, y + .016, z - .010), (.002, y + .031, z - .010), (side - .004, y + .012, z - .011)], .0108, bone)
+    ky = sum(f[0] for f in fingers) / len(fingers) - .032
+    kz = sum(f[1] for f in fingers) / len(fingers)
+    m.tube((-side - .002, ky - .028, kz - .018), (-side, ky, kz - .006), .019, .015, "glove", bone, 10)
+    digit(m, [(-side, ky - .020, kz + .014), (-side + .001, ky + .016, kz + .040), (-side + .003, ky + .052, kz + .046)], .0122, bone)
+    forearm(m, (-side - .004, ky - .028, kz - .020), (-side - .018, ky - .066, kz - .046), -1, bone)
+
+def trigger_blade(m, y, top, drop=.026):
+    """A curved steel trigger hanging from (y, top)."""
+    m.prism([(y - .001, top), (y + .007, top), (y + .002, top - drop * .45), (y + .001, top - drop * .75),
+             (y + .005, top - drop), (y - .002, top - drop - .002), (y - .005, top - drop * .65), (y - .003, top - drop * .35)],
+            .0075, "steel", "trigger", .0012)
+
+def guard(m, pts, mat_name="gunmetal", r=.0036):
+    for p, q in zip(pts, pts[1:]):
+        m.tube((0, p[0], p[1]), (0, q[0], q[1]), r, r, mat_name, "gun", 8)
+
+PULL = (-20, 0, 0)   # trigger rotation when squeezed
 
 def weapon_rig(name, m, extra):
     bones = [("root", (0, 0, 0), (0, .1, 0), None), ("gun", (0, 0, 0), (0, .15, 0), "root"),
@@ -435,16 +558,16 @@ def build_pistol():
         m.cyl((x - .002, -.028, -.012), (x + .002, -.028, -.012), .0045, "steel", "gun", 10)
     m.box((-.0172, .030, .004), (.004, .042, .006), "steel", "gun", bevel=.001)
     # trigger guard, trigger, hammer
-    for p, q in [((.008, -.012), (.060, -.016)), ((.060, -.016), (.056, -.047)), ((.056, -.047), (.000, -.050))]:
-        m.tube((0, p[0], p[1]), (0, q[0], q[1]), .004, .004, "polymer", "gun", 8)
-    m.prism([(.022, -.012), (.030, -.012), (.026, -.030), (.017, -.037), (.021, -.024)], .007, "steel", "trigger", .001)
+    guard(m, [(.008, -.012), (.058, -.014), (.056, -.047), (.004, -.049)], "polymer")
+    trigger_blade(m, .024, -.012)
     m.prism([(-.072, .030), (-.062, .030), (-.064, .056), (-.078, .062), (-.080, .052)], .008, "steel", "hammer", .0015)
     # magazine
     m.prism([(-.048, -.022), (-.006, -.022), (-.030, -.131), (-.074, -.129)], .020, "steel", "mag", .002)
     m.prism([(-.084, -.130), (-.020, -.135), (-.022, -.150), (-.086, -.145)], .033, "gunmetal", "mag", .003)
     m.cyl((0, -.034, -.022), (0, -.012, -.022), .0058, "yellow", "mag", 10)
-    hand(m, (0, -.045, -.068), "gun")
-    hand(m, (-.014, -.024, -.095), "lhand", True)
+    front = [(-.004, -.061), (-.011, -.083), (-.016, -.105)]
+    grip_hand(m, front, .016, (-.076, -.072), -.020, trigger=(.029, -.030), knuckle=(-.046, -.036))
+    cup_hand(m, front, .016)
     a = weapon_rig("pistol", m, [("slide", (0, .05, .037)), ("mag", (0, -.04, -.09)),
                                  ("trigger", (0, .026, -.012)), ("hammer", (0, -.068, .032))])
     common_anims(a)
@@ -454,9 +577,9 @@ def build_pistol():
                              "slide": [(1, Z, back)], "hammer": [(1, cocked)]})
     kick = [(1, Z), (3, (14, 0, -2), (0, -.045, .018)), (5, (8, 0, 0), (0, -.025, .008)), (10, Z)]
     action(a, "fire", {"gun": kick, "slide": [(1, Z), (3, Z, back), (6, Z)], "hammer": [(1, Z), (3, cocked), (6, Z)],
-                       "trigger": [(1, Z), (2, Z, (0, -.007, 0)), (7, Z)]})
+                       "trigger": [(1, Z), (2, PULL), (7, Z)]})
     action(a, "fire_last", {"gun": kick, "slide": [(1, Z), (3, Z, back), (10, Z, back)], "hammer": [(1, Z), (3, cocked), (10, cocked)],
-                            "trigger": [(1, Z), (2, Z, (0, -.007, 0)), (7, Z)]})
+                            "trigger": [(1, Z), (2, PULL), (7, Z)]})
     for empty in (False, True):
         n = 52 if empty else 44
         axis = lambda d, extra=(0, 0, 0): (extra[0], -.22 * d + extra[1], -d + extra[2])
@@ -509,9 +632,8 @@ def build_smg():
     # grip, trigger group
     m.prism([(-.082, -.012), (.055, -.012), (.045, -.032), (-.075, -.034)], .040, "polymer", "gun", .004)
     m.prism([(-.058, -.030), (-.008, -.032), (-.030, -.135), (-.082, -.128), (-.070, -.070)], .034, "polymer", "gun", .010)
-    for p, q in [((-.008, -.038), (.044, -.060)), ((.044, -.060), (.050, -.030))]:
-        m.tube((0, p[0], p[1]), (0, q[0], q[1]), .0042, .0042, "polymer", "gun", 8)
-    m.prism([(.006, -.030), (.015, -.030), (.011, -.050), (.003, -.054)], .007, "steel", "trigger", .001)
+    guard(m, [(-.014, -.062), (.044, -.062), (.052, -.030)], "polymer", .0042)
+    trigger_blade(m, .014, -.031, .025)
     # retracted stock
     for x in (.020, -.020):
         m.cyl((x, -.155, .016), (x, -.080, .016), .0055, "steel", "gun", 10)
@@ -522,16 +644,17 @@ def build_smg():
     m.prism([(.120, -.212), (.168, -.193), (.174, -.206), (.125, -.227)], .032, "polymer", "mag", .002)
     for x in (.0136, -.0136):
         m.prism([(.088, -.040), (.100, -.040), (.140, -.180), (.129, -.184)], .0016, "steel", "mag", 0, x=x)
-    hand(m, (0, -.045, -.070), "gun")
-    hand(m, (0, .255, -.062), "lhand", True)
-    a = weapon_rig("smg", m, [("bolt", (0, .06, .033)), ("charge", (-.03, .25, .055)), ("mag", (0, .095, -.02)), ("trigger", (0, .010, -.030))])
+    grip_hand(m, [(-.016, -.072), (-.021, -.094), (-.026, -.116)], .017, (-.074, -.078), -.028,
+              trigger=(.020, -.048), knuckle=(-.046, -.048))
+    support_hand(m, .255, -.036, .028)
+    a = weapon_rig("smg", m, [("bolt", (0, .06, .033)), ("charge", (-.03, .25, .055)), ("mag", (0, .095, -.02)), ("trigger", (0, .017, -.031))])
     common_anims(a)
     action(a, "fire", {"gun": [(1, Z), (2, (3.5, 0, 1.2), (0, -.028, .004)), (4, (1.5, 0, -.8), (0, -.012, 0)), (7, Z)],
                        "bolt": [(1, Z), (2, Z, (0, -.050, 0)), (4, Z)],
-                       "trigger": [(1, Z), (2, Z, (0, -.006, 0)), (6, Z)]})
-    grab = (-.005, -.145, -.075)     # left hand on the magazine
+                       "trigger": [(1, Z), (2, PULL), (6, Z)]})
+    grab = (-.005, -.145, -.088)     # left hand on the magazine
     pulled = (0, -.01, -.14)
-    handle = (-.075, -.010, .125)    # left hand on the cocking handle
+    handle = (-.075, -.010, .112)    # left hand on the cocking handle
     for empty in (False, True):
         n = 72 if empty else 60
         e = (lambda t: t * 60 / 72) if empty else (lambda t: t)
@@ -594,41 +717,34 @@ def build_shotgun():
         m.box((x, .200, -.004), (.004, .130, .008), "steel", "pump")
     # trigger group
     m.prism([(-.060, -.030), (.045, -.030), (.035, -.044), (-.050, -.044)], .026, "polymer", "gun", .003)
-    for a, b in [((-.048, -.044), (-.040, -.072)), ((-.040, -.072), (.012, -.074)), ((.012, -.074), (.034, -.044))]:
-        m.tube((0, a[0], a[1]), (0, b[0], b[1]), .0042, .0042, "gunmetal", "gun", 8)
-    m.prism([(-.006, -.043), (.002, -.043), (-.004, -.063), (-.012, -.066), (-.007, -.056)], .007, "steel", "trigger", .001)
+    guard(m, [(-.084, -.044), (-.068, -.076), (-.016, -.078), (.004, -.044)], "gunmetal", .0042)
+    trigger_blade(m, -.040, -.043, .027)
     # one-piece stock with semi-pistol grip and recoil pad
     m.prism([(-.082, .042), (-.135, .018), (-.190, .020), (-.420, .004), (-.425, -.118), (-.350, -.112),
              (-.200, -.070), (-.165, -.095), (-.128, -.092), (-.108, -.058), (-.082, -.032)], .040, "wood", "gun", .012)
     m.prism([(-.420, .007), (-.448, .003), (-.452, -.120), (-.423, -.121)], .043, "polymer", "gun", .008)
-    shell(m, (0, .040, .035), "eject")      # hidden in the receiver until it is thrown
-    hand(m, (0, -.125, -.055), "gun")
-    hand(m, (0, .350, -.058), "lhand", True)
+    grip_hand(m, [(-.094, -.048), (-.108, -.065), (-.119, -.083)], .020, (-.168, -.052), .026,
+              trigger=(-.034, -.061), knuckle=(-.108, -.034))
+    support_hand(m, .350, -.034, .029)
     shell(m, (.005, .350, -.058), "load")   # hidden in the glove until it is fed
     bones = [("root", (0, 0, 0), (0, .1, 0), None), ("gun", (0, 0, 0), (0, .15, 0), "root"),
              ("lhand", (0, .35, -.058), (0, .43, -.058), "gun"), ("load", (.005, .35, -.058), (.005, .39, -.058), "lhand"),
-             ("pump", (0, .35, 0), (0, .43, 0), "gun"), ("trigger", (0, -.002, -.043), (0, .03, -.043), "gun"),
-             ("eject", (0, .04, .035), (0, .08, .035), "gun")]
+             ("pump", (0, .35, 0), (0, .43, 0), "gun"), ("trigger", (0, -.040, -.043), (0, -.008, -.043), "gun")]
     a = rig("shotgun", m, bones)
     shotgun_anims(a); save("shotgun")
 
 def shotgun_anims(a):
     z = (0, 0, 0)
     def pump_stroke(start):
-        """12 frames: rack back, throw the spent shell, slam forward."""
+        """12 frames: rack back and slam forward (the game throws the spent shell)."""
         back = (0, -.115, 0)
-        stroke = [(start, z, z), (start + 5, z, back), (start + 7, z, back), (start + 12, z, z)]
-        hidden = (0, 0, 0)
-        eject = [(1, z, hidden), (start + 3, z, hidden), (start + 5, (0, 0, -35), (.06, -.01, .02)),
-                 (start + 8, (40, 60, -90), (.20, -.05, .08)), (start + 12, (130, 150, -160), (.36, -.12, -.10)),
-                 (start + 13, z, hidden)]
-        return stroke, eject
+        return [(start, z, z), (start + 5, z, back), (start + 7, z, back), (start + 12, z, z)]
     action(a, "idle", {"gun": [(1, z), (30, (.7, 0, 0), (0, 0, .004)), (60, z)]})
-    stroke, eject = pump_stroke(9)
+    stroke = pump_stroke(9)
     action(a, "fire", {"gun": [(1, z), (3, (13, 0, 2), (0, -.095, .02)), (8, (4, 0, 0), (0, -.02, 0)),
                                (14, (3, -10, 0)), (24, z)],
-                       "trigger": [(1, z), (2, z, (0, -.007, 0)), (8, z)],
-                       "pump": [(1, z)] + stroke + [(25, z)], "lhand": [(1, z)] + stroke + [(25, z)], "eject": eject})
+                       "trigger": [(1, z), (2, PULL), (8, z)],
+                       "pump": [(1, z)] + stroke + [(25, z)], "lhand": [(1, z)] + stroke + [(25, z)]})
     # shell-by-shell loading: roll the port into view, feed, repeat, return
     pose = ((16, 38, 7), (-.035, .01, .025))
     port = (0, -.285, -.012)      # thumb at the loading gate
@@ -644,8 +760,7 @@ def shotgun_anims(a):
                                         (13, z, z), (15, z, out)]})
     action(a, "reload_end", {"gun": [(1, *pose), (11, z)], "lhand": [(1, z, pouch), (6, z, (-.04, -.15, -.12)), (11, z, z)],
                              "load": [(1, z, z)]})
-    stroke, eject = pump_stroke(11)
-    stroke = [(f, r, l) for f, r, l in stroke]
+    stroke = pump_stroke(11)
     action(a, "reload_end_pump", {"gun": [(1, *pose), (11, z), (16, (6, -8, 0)), (24, z)],
                                   "lhand": [(1, z, pouch), (6, z, (-.04, -.15, -.12))] + stroke + [(25, z)],
                                   "pump": [(1, z)] + stroke + [(25, z)], "load": [(1, z, z)]})
@@ -677,9 +792,8 @@ def build_arc():
         m.box((x * .0375, .070, .046), (.002, .100, .030), "arc", "gun")
     # grip, trigger, stock
     m.prism([(-.062, -.025), (-.008, -.028), (-.030, -.138), (-.086, -.130), (-.074, -.065)], .036, "polymer", "gun", .010)
-    for p, q in [((-.008, -.040), (.040, -.056)), ((.040, -.056), (.048, -.028))]:
-        m.tube((0, p[0], p[1]), (0, q[0], q[1]), .0045, .0045, "gunmetal", "gun", 8)
-    m.prism([(.006, -.028), (.015, -.028), (.011, -.048), (.003, -.052)], .007, "steel", "trigger", .001)
+    guard(m, [(-.016, -.062), (.040, -.060), (.050, -.027)], "gunmetal", .0045)
+    trigger_blade(m, .014, -.028, .027)
     m.prism([(-.085, .048), (-.175, .040), (-.190, -.070), (-.150, -.074), (-.125, -.016), (-.085, -.005)], .040, "gunmetal", "gun", .010)
     m.box((0, -.188, -.016), (.044, .014, .105), "polymer", "gun", bevel=.005)
     # power cell
@@ -690,16 +804,17 @@ def build_arc():
     for x in (.030, -.030):
         m.box((x, .113, -.062), (.012, .122, .010), "steel", "mag", bevel=.002)
     m.box((0, .115, -.030), (.040, .130, .012), "polymer", "gun", bevel=.003)
-    hand(m, (0, -.048, -.072), "gun")
-    hand(m, (0, .250, -.052), "lhand", True)
-    a = weapon_rig("arcrifle", m, [("mag", (0, .11, -.062)), ("ventL", (-.041, .07, .02)), ("ventR", (.041, .07, .02)), ("trigger", (0, .01, -.028))])
+    grip_hand(m, [(-.016, -.073), (-.021, -.095), (-.026, -.117)], .018, (-.078, -.076), -.024,
+              trigger=(.020, -.047), knuckle=(-.048, -.046))
+    support_hand(m, .275, -.008, .032)
+    a = weapon_rig("arcrifle", m, [("mag", (0, .11, -.062)), ("ventL", (-.041, .07, .02)), ("ventR", (.041, .07, .02)), ("trigger", (0, .017, -.028))])
     common_anims(a)
     flick = lambda d: {"ventL": [(1, Z), (3, (0, -d, 0)), (12, Z)], "ventR": [(1, Z), (3, (0, d, 0)), (12, Z)]}
     action(a, "fire", dict(gun=[(1, Z), (3, (7, 0, 0), (0, -.06, .008)), (8, (-1.5, 0, 0), (0, -.01, 0)), (13, Z)],
-                           trigger=[(1, Z), (2, Z, (0, -.006, 0)), (8, Z)], **flick(28)))
+                           trigger=[(1, Z), (2, PULL), (8, Z)], **flick(28)))
     n = 66
     tilt = ((16, -40, 14), (-.065, .02, .10))
-    grab = (-.005, -.138, -.045)
+    grab = (-.005, -.163, -.078)
     add = lambda p, q: tuple(x + y for x, y in zip(p, q))
     twist = (0, 75, 0)
     drop = (0, 0, -.09)
@@ -766,18 +881,23 @@ def build_tether():
         m.ball(tip, .012, "cyan", n)
         prongs.append((n, hinge, c, s))
     m.box((0, -.07, -.095), (.045, .065, .11), "polymer", "gun", rot=(-18, 0, 0), bevel=.01)
-    hand(m, (0, -.07, -.095), "gun")
-    hand(m, (-.05, .09, -.095), "lhand", True)
-    a = weapon_rig("tether", m, [("core", (0, .24, 0))] + [(p[0], p[1]) for p in prongs])
+    guard(m, [(-.046, -.096), (.012, -.094), (.022, -.058)], "gunmetal", .0045)
+    trigger_blade(m, -.006, -.058, .025)
+    grip_hand(m, [(-.046, -.103), (-.052, -.122), (-.058, -.141)], .023, (-.108, -.098), -.062,
+              trigger=(.000, -.076), knuckle=(-.072, -.074))
+    support_hand(m, .095, -.062, .066)
+    a = weapon_rig("tether", m, [("core", (0, .24, 0)), ("trigger", (0, -.003, -.058))] + [(p[0], p[1]) for p in prongs])
     def openpose(deg): return {n: (-s * deg, 0, c * deg) for n, h, c, s in prongs}
     idle = {"gun": [(1, (0, 0, 0)), (30, (.8, 0, 0), (0, 0, .005)), (60, (0, 0, 0))]}
     action(a, "idle", idle)
     # rotating a +Y prong about (-s, 0, c) swings its tip outward
     hold = {n: [(1, openpose(24)[n]), (8, openpose(30)[n]), (15, openpose(24)[n])] for n, h, c, s in prongs}
+    hold["trigger"] = [(1, PULL)]
     hold["gun"] = [(1, (1, 0, 0)), (4, (-1, 1, 0), (.003, 0, 0)), (8, (1, -1, 0)), (12, (0, 1, 0), (-.003, 0, 0)), (15, (1, 0, 0))]
     action(a, "hold", hold)
     fire = {n: [(1, openpose(24)[n]), (3, openpose(42)[n]), (14, (0, 0, 0))] for n, h, c, s in prongs}
     fire["gun"] = [(1, (0, 0, 0)), (3, (12, 0, 0), (0, -.09, .01)), (14, (0, 0, 0))]
+    fire["trigger"] = [(1, (0, 0, 0)), (2, PULL), (9, (0, 0, 0))]
     action(a, "fire", fire)
     action(a, "raise", {"gun": [(1, (-45, 0, 0), (0, -.08, -.25)), (12, (0, 0, 0))]})
     save("tether")
@@ -789,7 +909,7 @@ def build_wrench():
     m.box((0, .10, .20), (.038, .055, .10), "steel", "gun", rot=(-23, 0, 0), bevel=.008)
     m.box((0, .165, .235), (.036, .11, .035), "steel", "gun", rot=(-5, 0, 0), bevel=.008)
     m.box((0, .165, .165), (.036, .085, .028), "steel", "gun", rot=(-5, 0, 0), bevel=.008)
-    hand(m, (0, -.02, -.07), "gun")
+    grip_hand(m, [(.004, -.058), (-.006, -.080), (-.015, -.102)], .022, (-.048, -.070), -.028)
     a = weapon_rig("wrench", m, [])
     swing = {"gun": [(1, (0, 0, 0)), (5, (30, -20, -20), (.08, -.05, .08)), (9, (-70, 35, 40), (-.22, .14, -.05)),
                      (13, (-85, 40, 50), (-.26, .08, -.12)), (22, (0, 0, 0))]}
@@ -927,3 +1047,4 @@ if __name__ == "__main__":
     build_pistol(); build_smg(); build_shotgun(); build_arc(); build_tether(); build_wrench()
     build_props()
     build_pipe()
+    build_player()

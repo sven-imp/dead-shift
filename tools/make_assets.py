@@ -195,4 +195,93 @@ def intro_sounds():
     ring = (sine(220, d) + sine(329.6, d) * .6 + sine(607, d) * .3) * env(d, .004, 3)
     wav("intro_hit", boom + ring * .45 + lp(white(d), 6) * env(d, .001, 14), .85)
 
-textures(); sounds(); pbr_maps(); shotgun_sounds(); fx_assets(); intro_sounds(); print("textures and sounds written")
+def reload_sounds():
+    """Layered mechanical foley: struck-metal resonances, slides, springs and thunks."""
+    def put(d, *layers):
+        """layers: (start seconds, samples, gain)"""
+        out = np.zeros(int(SR * d))
+        for at, x, g in layers:
+            i = int(SR * at)
+            n = min(len(x), len(out) - i)
+            out[i:i + n] += x[:n] * g
+        return out
+    def strike(freqs, d, decay, grit=.6):
+        """A hit: inharmonic ringing modes plus a very short noise transient."""
+        x = sum(sine(f * rng.uniform(.98, 1.02), d) * np.exp(-t(d) * decay * (1 + i * .5)) / (1 + i * .6) for i, f in enumerate(freqs))
+        return x * .5 + (white(d) - lp(white(d), 6)) * np.exp(-t(d) * 420) * grit
+    def thunk(f, d=.09): return sine(np.linspace(f, f * .55, int(SR * d)), d) * env(d, .001, 3) + lp(white(d), 14) * env(d, .001, 6)
+    def slide(d, rough, smooth=2):
+        """Parts dragging: band-passed noise with a juddering envelope."""
+        x = lp(white(d), smooth) - lp(white(d), 18)
+        judder = 1 + .7 * np.sign(np.sin(2 * np.pi * rough * t(d) + lp(white(d), 200) * 9))
+        return x * judder * np.sin(np.pi * np.minimum(1, t(d) / d)) ** .6
+    def room(x):
+        """A touch of early reflections so nothing sounds bone dry."""
+        out = np.concatenate([x, sil(.09)])
+        for delay, g in ((.017, .22), (.031, .14), (.053, .08)):
+            i = int(SR * delay)
+            out[i:i + len(x)] += lp(x, 4) * g
+        return out
+    def make(name, x, vol): wav(name, room(x), vol)
+
+    make("mag_release", put(.09, (0, strike((2300, 3700), .04, 120), .8), (.018, strike((1500, 2600), .06, 90), .5)), .45)
+    make("mag_out", put(.24, (0, slide(.11, 90), .55), (.09, thunk(230), .5), (.095, strike((900, 1750), .12, 55), .45)), .6)
+    make("mag_in", put(.22, (0, slide(.07, 120), .45), (.06, thunk(150, .11), 1.0), (.062, strike((760, 1900, 3100), .14, 48), .6),
+                       (.105, strike((2500, 3900), .05, 110), .55)), .8)
+    make("slide_release", put(.22, (0, strike((1250, 2750, 4300), .1, 60), .8), (.012, slide(.03, 200), .5),
+                              (.04, thunk(210, .07), .8), (.042, strike((1050, 2300, 3600), .17, 36, 1.0), 1.0)), .8)
+    make("bolt_back", put(.3, (0, strike((1800, 3000), .05, 100), .4), (.01, slide(.13, 140), .8), (.14, thunk(190, .07), .7),
+                          (.142, strike((880, 2100, 3400), .15, 40), .7)), .7)
+    make("bolt_forward", put(.28, (0, slide(.045, 220), .6), (.04, thunk(170, .1), 1.0), (.042, strike((990, 2450, 3900), .2, 30, 1.0), 1.0),
+                             (.07, sine(np.linspace(420, 380, int(SR * .18)), .18) * env(.18, .005, 3), .12)), .85)
+    hiss = lambda d: (white(d) - lp(white(d), 5)) * env(d, .01, 2.2)
+    make("vent_open", put(.34, (0, strike((1400, 2900), .06, 80), .8), (.05, hiss(.28), .35), (.07, strike((1100, 2100), .08, 60), .5)), .6)
+    make("vent_close", put(.2, (0, slide(.06, 150), .4), (.055, strike((1300, 2500, 3800), .12, 55), .9), (.058, thunk(240, .06), .5)), .65)
+    make("cell_twist", put(.2, *[(i * .045, strike((1600 + i * 190, 3100), .05, 100), .6) for i in range(3)], (0, slide(.14, 70), .25)), .55)
+    make("cell_out", put(.4, (0, thunk(120, .12), .8), (.01, strike((520, 1310), .2, 30), .6), (.04, hiss(.3), .25),
+                         (0, sine(np.linspace(520, 140, int(SR * .35)), .35) * env(.35, .01, 2), .18)), .7)
+    make("cell_in", put(.3, (0, slide(.06, 90), .35), (.055, thunk(95, .17), 1.0), (.058, strike((430, 1180, 2300), .22, 28), .7),
+                        (.1, strike((2100, 3500), .05, 100), .5)), .85)
+    d = .7
+    rise = np.linspace(180, 1250, int(SR * d)) ** 1.0
+    whine = (sine(rise, d) + sine(rise * 1.5, d) * .4 + sine(rise * 2.01, d) * .25) * np.minimum(1, t(d) / .05) * (t(d) / d) ** .7 * np.minimum(1, (d - t(d)) / .1)
+    make("charge", put(.8, (0, whine, .8), (.66, strike((1900, 2850), .1, 50), .5)), .4)
+    make("shell_insert", put(.17, (0, slide(.05, 130, 4), .4), (.045, thunk(280, .05), .7), (.048, strike((1150, 2350), .07, 85), .6),
+                             (.095, strike((2700, 4100), .035, 140), .45)), .65)
+    make("pump_back", put(.22, (0, strike((1500, 2600), .05, 90), .5), (.008, slide(.09, 110, 3), .9), (.095, thunk(160, .09), .9),
+                          (.097, strike((700, 1650, 2900), .12, 45), .7)), .8)
+    make("pump_forward", put(.22, (0, slide(.075, 130, 3), .8), (.07, thunk(135, .11), 1.0), (.072, strike((820, 2000, 3300), .15, 38, 1.0), .85)), .85)
+    rustle = (lp(white(.28), 4) - lp(white(.28), 30)) * np.sin(np.pi * t(.28) / .28) ** 2 * (1 + 1.5 * np.abs(lp(white(.28), 300)) * 8)
+    wav("cloth", rustle, .28)
+    def hull(d): return strike((640, 1480, 2250), d, 70, .5) + thunk(300, d) * .3
+    make("shell_drop", put(.34, (0, hull(.08), 1.0), (.13, hull(.07), .45), (.21, hull(.05), .22), (.26, hull(.04), .1)), .5)
+    drop = sine(np.linspace(380, 1100, int(SR * .09)), .09) * env(.09, .002, 2)
+    wav("water_hit", put(.38, (0, (white(.06) - lp(white(.06), 8)) * env(.06, .001, 3), .9), (.01, lp(white(.3), 7) * env(.3, .01, 3), .8),
+                         (.05, drop, .45), (.17, drop[::2], .2)), .6)
+
+def menu_sounds():
+    """Interface blips and a looping minor-key pad for the title screen."""
+    wav("menu_hover", sine(1500, .035) * env(.035, .002, 2), .25)
+    wav("menu_click", seq(sine(900, .03) * env(.03, .001, 2), sine(600, .07) * env(.07, .001, 3)) , .45)
+    length, bar = 24.0, 6.0
+    out = np.zeros(int(SR * (length + 2.0)))
+    hz = lambda n: 440.0 * 2 ** ((n - 69) / 12.0)
+    for i, chord in enumerate(((38, 50, 57, 65), (34, 46, 58, 62), (31, 43, 55, 62), (33, 45, 57, 61))):
+        d = bar + 2.0
+        swell = np.minimum(1, t(d) / 2.0) * np.minimum(1, (d - t(d)) / 2.0)
+        voice = sum(sine(hz(n) * k, d) * (.5 if n < 45 else .3) for n in chord for k in (1.0, 1.004))
+        voice += sum(sine(hz(n) * 2.002, d) * .07 for n in chord[1:])
+        voice *= 1 + .12 * np.sin(2 * np.pi * .23 * t(d))
+        a = int(SR * bar * i)
+        out[a:a + len(voice)] += voice * swell
+        note = hz(chord[3] + 12)
+        ping = (sine(note, 3.0) + sine(note * 2, 3.0) * .25) * env(3.0, .02, 4) * .55
+        b = a + int(SR * 3.0)
+        out[b:b + len(ping)] += ping
+    n = int(SR * length)
+    tail = out[n:]
+    out = out[:n]
+    out[:len(tail)] += tail   # the last chord rings into the first, so the loop is seamless
+    wav("menu_music", out, .4)
+
+textures(); sounds(); pbr_maps(); shotgun_sounds(); fx_assets(); intro_sounds(); reload_sounds(); menu_sounds(); print("textures and sounds written")
