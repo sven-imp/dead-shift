@@ -289,7 +289,7 @@ func show_controls() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	for row in [["W A S D", "Move"], ["Shift / Space", "Sprint / jump"], ["Left click / R", "Shoot / reload"], ["V", "Wrench"],
 			["1, 2, wheel", "Switch guns"], ["Q or 3", "Mag-tether"], ["Right / left click", "Grab junk / hurl it"],
-			["E", "Buy, use, hold to repair"], ["F / Esc", "Flashlight / pause"], ["Ctrl / C", "Crouch (hold)"], ["T / Pad Back", "Inspect weapon"],
+			["E", "Buy, use, hold to repair"], ["F / Esc", "Flashlight / pause"], ["Ctrl / C", "Crouch (hold)"], ["T / Pad Back", "Inspect weapon"], ["` (backtick)", "Dev console, type help"],
 			["Pad sticks / RT LT", "Move, look / shoot, aim"], ["Pad A X Y B", "Jump, reload, use, wrench"],
 			["Pad L3 / R3", "Sprint / crouch"], ["Pad D-pad, bumpers", "Guns, tether, flashlight / cycle guns"]]:
 		grid.add_child(_label(row[0], 22, ORANGE))

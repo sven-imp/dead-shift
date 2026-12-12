@@ -186,17 +186,21 @@ def action(arm, name, keys):
     """keys: {bone: [(frame, (rx,ry,rz) degrees, (x,y,z) offset), ...]} in armature axes."""
     if not arm.animation_data: arm.animation_data_create()
     keys = dict(keys)
-    if name.startswith("reload") and "lhand" in keys:
-        # the support hand turns at the wrist as it travels: a slight wrist turn (kept small: the sleeve is skinned to this bone and swings with it)
+    if (name.startswith("reload") or name == "inspect") and "lhand" in keys:
+        # the wrist follows the hand's own motion: it rolls and tilts into every move and settles when still
+        seq = [(k[0], k[1] if len(k) > 1 else (0, 0, 0), k[2] if len(k) > 2 else (0, 0, 0)) for k in keys["lhand"]]
+        seq.sort(key=lambda t: t[0])
         turned = []
-        for k in keys["lhand"]:
-            loc = k[2] if len(k) > 2 else (0, 0, 0)
-            if len(k) > 1 and any(abs(c) > 1e-6 for c in k[1]):
-                turned.append(k); continue
-            away = min(1.0, math.sqrt(sum(c * c for c in loc)) / 0.22)
-            away = away * away * (3 - 2 * away)
-            side = -1.0 if loc[0] > 0 else 1.0
-            turned.append((k[0], (7 * away * ROLL, -16 * away * ROLL, 4 * away * side * ROLL), loc))
+        for i, (f, rot, loc) in enumerate(seq):
+            if any(abs(c) > 1e-6 for c in rot):
+                turned.append((f, rot, loc)); continue
+            a_, b_ = seq[max(0, i - 1)], seq[min(len(seq) - 1, i + 1)]
+            dt = max(1, b_[0] - a_[0])
+            v = [(b_[2][c] - a_[2][c]) / dt * 30.0 for c in range(3)]      # metres per second
+            roll = max(-16.0, min(16.0, -v[0] * 22.0 + v[1] * 6.0))
+            tilt = max(-12.0, min(12.0, v[2] * 14.0))
+            twist = max(-8.0, min(8.0, v[0] * 8.0))
+            turned.append((f, (tilt * ROLL, roll * ROLL, twist * ROLL), loc))
         keys["lhand"] = turned
     last = max(k[0] for seq in keys.values() for k in seq)
     for bn, axis in BEND.items():
@@ -260,7 +264,11 @@ def inspect_anim(sc=1.0, push=0.0):
     gun = [(f, tuple(c * sc for c in r), l) for f, r, l in gun]
     lh = keys(n, (0, Z, Z), (.14, Z, (-.01, -.02, -.02)), (.30, Z, (-.02, -.03, -.03)), (.46, Z, (-.02, -.05, -.03)),
               (.62, Z, (-.03, -.04, -.04)), (.78, Z, (-.01, -.02, -.01)), (1, Z, Z))
-    action(arm, "inspect", {"gun": gun, "lhand": lh})
+    k = {"gun": gun, "lhand": lh}
+    if arm.pose.bones.get("load") is not None:      # the shotgun's loose shell stays out of sight
+        away = tuple(b - r for b, r in zip(SHELL_AWAY, SHELL_REST))
+        k["load"] = [(1, Z, away)]
+    action(arm, "inspect", k)
 
 def save(name):
     if name in ("pistol", "smg", "hk433", "shotgun", "ssg", "arcrifle"):
@@ -488,6 +496,20 @@ def build_player():
     jump.update({"thigh.L": [(1, Z), (9, (-48, 0, 0)), (16, (-38, 0, 0))], "shin.L": [(1, Z), (9, (72, 0, 0)), (16, (60, 0, 0))],
                  "thigh.R": [(1, Z), (9, (-14, 0, 0)), (16, (-8, 0, 0))], "shin.R": [(1, Z), (9, (46, 0, 0)), (16, (36, 0, 0))]})
     action(a, "jump", jump)
+    # crouching: hips down, knees folded, back leaned; the crouch walk shuffles with a shorter stride
+    def squat(n, swing, bob):
+        k = hold(n + 1)
+        def add(bone, f, r, l=Z): k.setdefault(bone, []).append((f, r, l))
+        for i in range(13):
+            t = i / 12.0; f = 1 + t * n
+            sn, cs = math.sin(2 * math.pi * t), math.cos(2 * math.pi * t)
+            add("thigh.L", f, (-72 - swing * sn, 0, 0)); add("thigh.R", f, (-72 + swing * sn, 0, 0))
+            add("shin.L", f, (112 + max(0, cs) * swing * .6, 0, 0)); add("shin.R", f, (112 + max(0, -cs) * swing * .6, 0, 0))
+            add("hips", f, (0, 0, sn * 2 if swing else 0), (0, .02, -.40 + abs(cs) * bob))
+            add("spine", f, (14, 0, -sn * 2 if swing else 0))
+        return k
+    action(a, "crouch", squat(61, 0, 0))
+    action(a, "crouch_walk", squat(36, 14, .015))
     save("player")
 
 # ---------------------------------------------------------------- first person weapons
@@ -988,7 +1010,7 @@ def shotgun_anims(a):
                        "trigger": [(1, z), (2, PULL), (8, z)],
                        "pump": [(1, z)] + stroke + [(25, z)], "lhand": [(1, z)] + stroke + [(25, z)], "load": stow})
     # shell-by-shell loading: roll the port into view, feed, repeat, return
-    pose = ((16, 38, 7), (-.035, .01, .025))
+    pose = ((15, 30, 8), (-.035, .01, .025))
     port = (0, -.285, -.012)      # thumb at the loading gate
     below = (-.03, -.335, -.125)  # fingers holding the next shell
     pouch = (-.10, -.40, -.33)    # down at the belt
@@ -996,11 +1018,12 @@ def shotgun_anims(a):
     action(a, "reload_start", {"gun": [(1, z), (11, *pose)],
                                "lhand": [(1, z), (6, z, (-.04, -.18, -.14)), (11, z, pouch)],
                                "load": [(1, z, away), (10, z, away), (11, z, held(out))]})
-    action(a, "reload_shell", {"gun": [(1, *pose), (9, (17, 40, 7), (-.035, .01, .027)), (11, (14, 36, 7), (-.035, .004, .022)), (15, *pose)],
+    action(a, "reload_shell", {"gun": [(1, *pose), (9, (16, 32, 8), (-.035, .01, .027)), (11, (12, 27, 8), (-.035, .006, .014)),
+                                       (13, (16, 31, 8), (-.035, .008, .03)), (15, *pose)],
                                "lhand": [(1, z, pouch), (6, z, below), (10, z, port), (12, z, (0, -.255, -.012)), (15, z, pouch)],
                                "load": [(1, z, held(out)), (6, z, held(out)), (10, z, held((0, .035, .048))),
                                         (12, z, held((0, .115, .075))), (13, z, away), (14, z, away), (15, z, held(out))]})
-    action(a, "reload_end", {"gun": [(1, *pose), (11, z)], "lhand": [(1, z, pouch), (6, z, (-.04, -.15, -.12)), (11, z, z)],
+    action(a, "reload_end", {"gun": [(1, *pose), (6, (12, 24, 6), (-.03, .0, .03)), (11, z)], "lhand": [(1, z, pouch), (6, z, (-.04, -.15, -.12)), (11, z, z)],
                              "load": stow})
     stroke = pump_stroke(11)
     action(a, "reload_end_pump", {"gun": [(1, *pose), (11, z), (16, (6, -8, 0)), (24, z)],
