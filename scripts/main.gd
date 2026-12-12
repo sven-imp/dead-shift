@@ -27,6 +27,8 @@ var _drops := 0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	randomize()
+	GameMenu.load_settings()
+	GameMenu.apply_fullscreen()
 	_input_map()
 	AudioServer.set_bus_volume_db(0, linear_to_db(GameMenu.volume))
 	world = Node3D.new()
@@ -132,6 +134,13 @@ func pause() -> void:
 	hud.show_menu("pause")
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
+		GameMenu.fullscreen = not GameMenu.fullscreen
+		GameMenu.apply_fullscreen()
+		GameMenu.save_settings()
+		if is_instance_valid(hud.fullscreen_box):
+			hud.fullscreen_box.set_pressed_no_signal(GameMenu.fullscreen)
+		return
 	if event.is_action_pressed("pause") and running and not over:
 		if get_tree().paused:
 			menu_button()
@@ -189,7 +198,9 @@ func _process(delta: float) -> void:
 			spawn("brute")
 		elif _to_spawn > 0:
 			_to_spawn -= 1
-			spawn("infected")
+			var z := spawn("infected")
+			if z.tung:
+				hud.banner("TUNG TUNG TUNG SAHUR", Color(0.9, 0.6, 0.25), 2.5)
 
 func spawn(kind: String, window: Barrier = null) -> Zombie:
 	if window == null:
@@ -224,6 +235,12 @@ func zombie_died(z: Zombie, source: String, headshot: bool) -> void:
 		if not inside and z.barrier:
 			spot = z.barrier.inside_point()
 		drop(Pickup.KINDS.keys().pick_random(), spot)
+
+func fire(pos: Vector3) -> Fire:
+	var f := Fire.new()
+	world.add_child(f)
+	f.start(self, pos)
+	return f
 
 func drop(kind: String, pos: Vector3) -> void:
 	var p := Pickup.new()

@@ -14,6 +14,8 @@ const WEAPONS := {
 		"mag": 10, "reserve": 80, "start_reserve": 50, "auto": false, "pellets": 1, "spread": 0.010, "reload": 1.4},
 	"shotgun": {"name": "Pump Shotgun", "model": "shotgun", "sound": "shotgun", "damage": 34.0, "delay": 0.80,
 		"mag": 6, "reserve": 48, "start_reserve": 36, "auto": false, "pellets": 8, "spread": 0.065, "reload": 0.5, "shells": true},
+	"ssg": {"name": "Super Shotgun", "model": "ssg", "sound": "ssg", "damage": 30.0, "delay": 0.95,
+		"mag": 2, "reserve": 32, "start_reserve": 22, "auto": false, "pellets": 20, "spread": 0.085, "reload": 2.1},
 	"smg": {"name": "Militia SMG", "model": "smg", "sound": "smg", "damage": 34.0, "delay": 0.085,
 		"mag": 32, "reserve": 224, "start_reserve": 160, "auto": true, "pellets": 1, "spread": 0.025, "reload": 2.0},
 	"hk433": {"name": "HK433", "model": "hk433", "sound": "rifle", "damage": 55.0, "delay": 0.086,

@@ -80,7 +80,7 @@ func _run() -> void:
 	check("key skips intro", ended[0] == 2 and not game.running)
 
 	var menu: GameMenu = game.hud.menu
-	check("title menu", menu.visible and menu.entries() == ["CLOCK IN", "OPTIONS", "CONTROLS", "QUIT"], str(menu.entries()))
+	check("title menu", menu.visible and menu.entries() == ["CLOCK IN", "OPTIONS", "CONTROLS", "CREDITS", "QUIT"], str(menu.entries()))
 	check("title has a live scene", game.menu_scene != null and game.menu_scene.camera.current and not game.player.visible)
 	menu.entry("OPTIONS").pressed.emit()
 	var opened := menu.window_open()
@@ -252,7 +252,7 @@ func _run() -> void:
 	check("overcharge", p.slots[p.slot].upgraded)
 
 	# every gun fires
-	for id in ["pistol", "shotgun", "smg", "hk433", "arc"]:
+	for id in ["pistol", "shotgun", "smg", "hk433", "ssg", "arc"]:
 		p.give_weapon(id)
 		await wait(0.6)
 		z = game.spawn("infected", game.level.windows[4])
@@ -491,7 +491,7 @@ func foley_and_body() -> void:
 	check("legs seen, upper body only casts shadow", legs != null and upper != null
 		and upper.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		and legs.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
-	for model in ["pistol", "smg", "hk433", "shotgun", "arcrifle", "tether"]:
+	for model in ["pistol", "smg", "hk433", "ssg", "shotgun", "arcrifle", "tether"]:
 		var node: Node = load("res://models/%s.glb" % model).instantiate()
 		var skel: Skeleton3D = node.find_children("*", "Skeleton3D", true, false)[0]
 		var ap: AnimationPlayer = node.find_children("*", "AnimationPlayer", true, false)[0]
@@ -511,7 +511,7 @@ func foley_and_body() -> void:
 	var early: int = game.fx.casings.size()
 	await wait(0.35)
 	check("shotgun shell leaves on the pump", early == 0 and game.fx.casings.size() == 1 and game.fx.casings[0].kind == "shell")
-	for id in ["pistol", "smg", "hk433", "arc"]:
+	for id in ["pistol", "smg", "hk433", "ssg", "arc"]:
 		p.slots = [p._new_weapon(id)]
 		p.slot = 0
 		p.mode = "gun"
@@ -578,6 +578,64 @@ func foley_and_body() -> void:
 	station.use(p)
 	check("ammo station needs points", p.slots[0].reserve == 3)
 	p.points = 10000
+	# settings are saved and restored
+	GameMenu.volume = 0.31
+	GameMenu.fov = 91.0
+	GameMenu.fullscreen = true
+	GameMenu.save_settings()
+	GameMenu.volume = 0.8
+	GameMenu.fov = 78.0
+	GameMenu.fullscreen = false
+	GameMenu.load_settings()
+	check("options are saved and loaded", absf(GameMenu.volume - 0.31) < 0.001 and absf(GameMenu.fov - 91.0) < 0.001 and GameMenu.fullscreen)
+	GameMenu.volume = 0.8
+	GameMenu.fov = 78.0
+	GameMenu.fullscreen = false
+	GameMenu.save_settings()
+	game.hud.show_menu("pause")
+	check("credits entry in the menu", game.hud.menu.entry("CREDITS") != null)
+	game.hud.menu.show_credits()
+	check("credits window opens", game.hud.menu.window_open())
+	game.hud.menu.show_options()
+	game.hud.hide_menu()
+	# fire: a patch lights the infected, who burn down
+	var z: Zombie = game.spawn("infected", game.level.windows[4])
+	z.state = "chase"
+	z._set_collision(true)
+	z.speed = 0.0
+	z.global_position = Vector3(8, 0, -10)
+	z.health = 150.0
+	z.max_health = 150.0
+	var patch: Fire = game.fire(Vector3(8, 0.05, -10))
+	await wait(2.5)
+	check("fire burns the infected", is_instance_valid(z) and (z.dead or z.health < 150.0), "hp=%.0f" % z.health)
+	patch.queue_free()
+	z.queue_free()
+	await frames(2)
+	# sawblade kills cut the body in two
+	z = game.spawn("infected", game.level.windows[4])
+	z.state = "chase"
+	z._set_collision(true)
+	z.speed = 0.0
+	z.global_position = Vector3(8, 0, -10)
+	await frames(2)
+	z.damage(1e9, "saw", false, Vector3(1, 0, 0))
+	await frames(2)
+	var cut := false
+	for b in z._ragdoll.bodies:
+		if b.bone_name.begins_with("spine"):
+			cut = b.joint_type == PhysicalBone3D.JOINT_TYPE_NONE
+	check("sawblade cuts the infected in two", cut)
+	z.queue_free()
+	await frames(2)
+	# the tung variant
+	z = game.spawn("infected", game.level.windows[4])
+	z.tung = true
+	z.health *= 4.0
+	z._make_tung()
+	check("tung tung tung sahur exists", z.tung and z.find_children("*", "BoneAttachment3D", true, false).size() >= 2)
+	z.queue_free()
+	await frames(2)
 	p.slots = [p._new_weapon("pistol")]
 	p.slot = 0
 	p.mode = "gun"

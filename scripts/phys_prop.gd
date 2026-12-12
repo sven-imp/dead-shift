@@ -105,7 +105,7 @@ func _physics_process(delta: float) -> void:
 					var dmg := 100000.0 if kind == "sawblade" else maxf(600.0, Defs.zombie_health(game.round_num) * 0.8)
 					if z.kind == "brute":
 						dmg = z.max_health * (0.34 if kind == "sawblade" else 0.2)
-					z.damage(dmg, "tether", false, linear_velocity.normalized())
+					z.damage(dmg, "saw" if kind == "sawblade" else "tether", false, linear_velocity.normalized())
 					Sfx.play_at("clank", now)
 					if kind != "sawblade":
 						linear_velocity *= 0.65
@@ -129,6 +129,7 @@ func explode() -> void:
 		return
 	exploded = true
 	game.explosion(global_position, 5.0, maxf(1500.0, Defs.zombie_health(game.round_num) * 1.5))
+	game.fire(Vector3(global_position.x, 0.05, global_position.z))
 	visible = false
 	collision_layer = 0
 	collision_mask = 0

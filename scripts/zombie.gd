@@ -25,6 +25,10 @@ var _groan := 0.0
 var _climb_from := Vector3.ZERO
 var _stuck := 0.0
 var _last_pos := Vector3.ZERO
+var tung := false          # a wooden joke of an infected that drums as it comes
+var _beat := 0.0
+var _burn := 0.0
+var _flames: Node3D
 
 func setup(p_game, p_kind: String, round_num: int, p_barrier: Barrier) -> void:
 	game = p_game
@@ -43,6 +47,11 @@ func setup(p_game, p_kind: String, round_num: int, p_barrier: Barrier) -> void:
 			health = hp
 			runner = randf() < clampf((round_num - 2) * 0.14, 0.0, 0.85)
 			speed = randf_range(3.4, 4.3) if runner else randf_range(1.2, 1.7) + minf(round_num * 0.08, 0.6)
+	if kind == "infected" and round_num >= 3 and randf() < 0.05:
+		tung = true
+		runner = false
+		health *= 4.0
+		speed = 2.6
 	max_health = health
 
 func _ready() -> void:
@@ -61,6 +70,8 @@ func _ready() -> void:
 	for a in ["idle", "walk", "run"]:
 		if _anim.has_animation(a):
 			_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+	if tung:
+		_make_tung()
 	_hitboxes()
 	collision_layer = Defs.L_ZOMBIE
 	_set_collision(state == "chase")
@@ -68,6 +79,43 @@ func _ready() -> void:
 	if barrier:
 		_goal = barrier.outside_point()
 	_play_move()
+
+## Tung tung tung sahur: the infected as a plank of wood with a bat.
+func _make_tung() -> void:
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.46, 0.27, 0.12)
+	wood.roughness = 0.85
+	wood.albedo_texture = load("res://textures/grime.png")
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		for s in mi.mesh.get_surface_count():
+			mi.set_surface_override_material(s, wood)
+	var skeleton: Skeleton3D = _model.find_children("*", "Skeleton3D", true, false)[0]
+	var hand := BoneAttachment3D.new()
+	hand.bone_name = "forearm.R"
+	skeleton.add_child(hand)
+	var bat := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.05
+	cone.bottom_radius = 0.02
+	cone.height = 0.85
+	cone.material = wood
+	bat.mesh = cone
+	bat.position = Vector3(0, 0.55, 0)   # along the forearm and past the fist
+	hand.add_child(bat)
+	for x in [-1.0, 1.0]:   # the painted-on eyes
+		var eye := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = 0.035
+		ball.height = 0.07
+		var black := StandardMaterial3D.new()
+		black.albedo_color = Color.BLACK
+		ball.material = black
+		eye.mesh = ball
+		var head := BoneAttachment3D.new()
+		head.bone_name = "head"
+		skeleton.add_child(head)
+		eye.position = Vector3(x * 0.06, 0.12, -0.17)
+		head.add_child(eye)
 
 func _set_collision(on: bool) -> void:
 	collision_mask = (Defs.L_WORLD | Defs.L_PLAYER | Defs.L_ZOMBIE | Defs.L_PROP) if on else 0
@@ -127,6 +175,14 @@ func _face(dir: Vector3, delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), minf(1.0, delta * 9.0))
 
 func _physics_process(delta: float) -> void:
+	if _burn > 0.0 and not dead:
+		_burn -= delta
+		damage(maxf(45.0, max_health * 0.07) * delta * (0.35 if kind == "brute" else 1.0), "fire", false, Vector3.ZERO)
+		if _burn <= 0.0 and _flames:
+			_flames.queue_free()
+			_flames = null
+		if dead:
+			return
 	if dead:
 		return
 	_groan -= delta
@@ -134,6 +190,11 @@ func _physics_process(delta: float) -> void:
 		_groan = randf_range(3.5, 9.0)
 		Sfx.play_at("mite" if kind == "mite" else "groan%d" % (randi() % 3), global_position + Vector3(0, 1, 0), -3.0, 0.7 if kind == "brute" else randf_range(0.85, 1.15))
 	_attack = maxf(0.0, _attack - delta)
+	if tung:
+		_beat -= delta
+		if _beat <= 0.0:
+			_beat = 0.55
+			Sfx.play_at("tung", global_position + Vector3(0, 1, 0), 2.0, randf_range(0.95, 1.05))
 	match state:
 		"approach": _approach(delta)
 		"tear": _tear(delta)
@@ -252,7 +313,7 @@ func _chase(delta: float) -> void:
 func _push(source: String, headshot: bool, direction: Vector3) -> Vector3:
 	var flat := Vector3(direction.x, 0, direction.z).normalized()
 	var v: Vector3 = {"bullet": flat * 1.8, "arc": flat * 3.0 + Vector3(0, 1.5, 0), "melee": flat * 3.5 + Vector3(0, 1.0, 0),
-		"tether": flat * 7.0 + Vector3(0, 2.0, 0), "blast": flat * 6.5 + Vector3(0, 5.0, 0),
+		"tether": flat * 7.0 + Vector3(0, 2.0, 0), "saw": flat * 5.0 + Vector3(0, 1.0, 0), "fire": flat * 0.5, "blast": flat * 6.5 + Vector3(0, 5.0, 0),
 		"nuke": Vector3(randf_range(-1, 1), 2.0, randf_range(-1, 1))}.get(source, flat)
 	if headshot:
 		v += flat * 1.0
@@ -260,7 +321,16 @@ func _push(source: String, headshot: bool, direction: Vector3) -> Vector3:
 		return v * 1.2 + Vector3(0, 2.5, 0)
 	return v * (0.5 if kind == "brute" else 1.0)
 
-## source: "bullet", "melee", "tether", "blast", "arc", "nuke"
+## Set alight: burns for a few seconds after leaving the flames.
+func ignite() -> void:
+	if dead:
+		return
+	_burn = 3.5
+	if _flames == null:
+		_flames = Fire.flames(self, 1.0)
+		_flames.position.y = 0.9 if kind != "mite" else 0.15
+
+## source: "bullet", "melee", "tether", "saw", "fire", "blast", "arc", "nuke"
 func damage(amount: float, source: String, headshot: bool, direction: Vector3) -> void:
 	if dead:
 		return
@@ -294,7 +364,14 @@ func _die(source: String, headshot: bool, direction: Vector3) -> void:
 	_anim.pause()
 	_ragdoll = Ragdoll.new()
 	var struck := "body" if kind == "mite" else ("head" if headshot else "chest")
-	_ragdoll.start(self, _model, _push(source, headshot, direction), struck)
+	_ragdoll.start(self, _model, _push(source, headshot, direction), struck, source == "saw")
+	if _flames:
+		_flames.queue_free()
+	if source == "saw":
+		var waist := global_position + Vector3(0, 1.0, 0)
+		game.fx.blood(waist, direction, true)
+		game.fx.blood(waist, -direction + Vector3(0, 0.4, 0), true)
+		game.fx.pool(global_position, 2.6)
 	if source != "nuke":
 		game.fx.blood(global_position + Vector3(0, center_height() + (0.4 if headshot else 0.0), 0), direction, headshot or source == "blast")
 		# once the body has come to rest, a pool spreads beneath it

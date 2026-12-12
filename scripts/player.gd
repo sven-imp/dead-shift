@@ -18,6 +18,7 @@ const CUES := {
 	"smg_empty": [[0.15, "mag_release"], [0.20, "mag_out"], [0.35, "cloth"], [0.60, "mag_in"], [0.76, "bolt_back"], [0.84, "bolt_forward"]],
 	"hk433": [[0.19, "mag_release"], [0.24, "mag_out"], [0.42, "cloth"], [0.72, "mag_in"]],
 	"hk433_empty": [[0.15, "mag_release"], [0.20, "mag_out"], [0.35, "cloth"], [0.60, "mag_in"], [0.76, "bolt_back"], [0.84, "bolt_forward"]],
+	"ssg": [[0.20, "mag_release"], [0.30, "mag_out"], [0.52, "cloth"], [0.66, "mag_in"], [0.78, "slide_release"]],
 	"arc": [[0.09, "vent_open"], [0.19, "cell_twist"], [0.27, "cell_out"], [0.44, "cloth"], [0.62, "cell_in"], [0.68, "cell_twist"],
 		[0.78, "vent_close"], [0.80, "charge"]],
 }
@@ -499,7 +500,7 @@ func fire() -> void:
 		_cues = [[0.31, "pump_back"], [0.55, "pump_forward"]]
 	_flash_t = 0.05
 	_flash.light_color = Color(0.3, 1.0, 0.4) if w.id == "arc" else (Color(0.4, 0.7, 1.0) if w.upgraded else Color(1.0, 0.7, 0.35))
-	pitch = clampf(pitch + (0.035 if w.id == "shotgun" else 0.008), -1.5, 1.5)
+	pitch = clampf(pitch + (0.06 if w.id == "ssg" else (0.035 if w.id == "shotgun" else 0.008)), -1.5, 1.5)
 	var total_hit := false
 	var any_head := false
 	var any_kill := false

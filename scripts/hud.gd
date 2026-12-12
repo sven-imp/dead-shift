@@ -15,6 +15,7 @@ var _status: Label
 var _fps_hint: Label
 var _vignette: TextureRect
 var _health: HealthBar
+var fullscreen_box: CheckButton   # the options window's, kept in step with F11
 var _marker: Label
 var _cross: Control
 var menu: GameMenu
