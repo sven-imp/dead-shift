@@ -79,7 +79,7 @@ func _input_map() -> void:
 	var keys := {"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "sprint": [KEY_SHIFT],
 		"jump": [KEY_SPACE], "reload": [KEY_R], "use": [KEY_E], "melee": [KEY_V], "flashlight": [KEY_F],
 		"slot1": [KEY_1], "slot2": [KEY_2], "tether": [KEY_Q, KEY_3], "pause": [KEY_ESCAPE],
-		"crouch": [KEY_CTRL, KEY_C]}
+		"crouch": [KEY_CTRL, KEY_C], "inspect": [KEY_T]}
 	var extra := ["fire", "aim", "next_weapon", "prev_weapon", "look_left", "look_right", "look_up", "look_down"]
 	for a in extra + keys.keys():
 		if not InputMap.has_action(a):
@@ -111,7 +111,7 @@ func _gamepad_map() -> void:
 	var buttons := {"jump": JOY_BUTTON_A, "melee": JOY_BUTTON_B, "reload": JOY_BUTTON_X, "use": JOY_BUTTON_Y,
 		"sprint": JOY_BUTTON_LEFT_STICK, "crouch": JOY_BUTTON_RIGHT_STICK, "next_weapon": JOY_BUTTON_RIGHT_SHOULDER,
 		"prev_weapon": JOY_BUTTON_LEFT_SHOULDER, "tether": JOY_BUTTON_DPAD_UP, "flashlight": JOY_BUTTON_DPAD_DOWN,
-		"slot1": JOY_BUTTON_DPAD_LEFT, "slot2": JOY_BUTTON_DPAD_RIGHT, "pause": JOY_BUTTON_START}
+		"inspect": JOY_BUTTON_BACK, "slot1": JOY_BUTTON_DPAD_LEFT, "slot2": JOY_BUTTON_DPAD_RIGHT, "pause": JOY_BUTTON_START}
 	for a in buttons:
 		var e := InputEventJoypadButton.new()
 		e.button_index = buttons[a]
