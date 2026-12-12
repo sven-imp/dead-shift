@@ -87,7 +87,6 @@ def sounds():
     wav("shotgun", gun(.6, 130, 4, 1.4), .95)
     wav("arc", (sine(np.linspace(1500, 90, int(SR * .4)), .4) + sine(np.linspace(760, 60, int(SR * .4)), .4) + white(.4) * .35) * env(.4, .002, 2), .75)
     wav("empty", click(2400))
-    wav("reload", seq(click(900), sil(.45), click(700, .07), sil(.35), click(1500), sil(.06), click(1900)), .55)
     wav("swing", lp(white(.25), 12) * np.sin(np.pi * t(.25) / .25) ** 2, .6)
     wav("hit", lp(white(.12), 10) * env(.12) + sine(110, .12) * env(.12), .7)
     wav("headshot", seq(click(2600, .03), lp(white(.15), 5) * env(.15)), .75)
@@ -163,7 +162,6 @@ def pbr_maps():
 def shotgun_sounds():
     wav("shell_insert", seq(lp(white(.05), 3) * env(.05, .001, 4), sil(.04), click(1100, .06)), .6)
     wav("splash", lp(white(.3), 5) * env(.3, .02, 3) + lp(white(.3), 18) * env(.3, .005, 2), .5)
-    wav("pump", seq(click(650, .07) + lp(white(.07), 4) * env(.07), sil(.09), click(900, .09) + lp(white(.09), 3) * env(.09)), .75)
 
 def fx_assets():
     """Soft particle sprites, a blood splat mask and two more sounds."""
@@ -181,12 +179,52 @@ def fx_assets():
         cx, cy, s = np.cos(a) * d, np.sin(a) * d, rng.uniform(.012, .06) * (1.3 - d)
         blob = np.maximum(blob, np.clip((s - np.hypot(xx - cx, yy - cy)) * 60, 0, 1))
     rgba("splat", blob)
+    # blood is a thick liquid: the mask is also a height field for a normal map, so it catches the light
+    from numpy import gradient
+    h = blob.copy()
+    for _ in range(3):   # soften the edge into a meniscus
+        h = (h + np.roll(h, 1, 0) + np.roll(h, -1, 0) + np.roll(h, 1, 1) + np.roll(h, -1, 1)) / 5
+    h = h * (.8 + .2 * fbm())
+    gy, gx = gradient(h)
+    nx, ny = -gx * 14, -gy * 14
+    nz = np.ones_like(nx)
+    ln = np.sqrt(nx * nx + ny * ny + nz * nz)
+    n = np.dstack([nx / ln, ny / ln, nz / ln]) * .5 + .5
+    Image.fromarray((n * 255).astype(np.uint8), "RGB").save(os.path.join(ROOT, "textures", "splat_n.png"))
     wav("casing", seq((sine(4100, .05) + sine(6300, .05) * .5) * env(.05, .001, 3), sil(.03), sine(4600, .09) * env(.09, .001, 4)), .35)
     base = lp(white(4.0), 3) * .6 + lp(white(4.0), 14)
     gurgle = base * (1 + .35 * lp(white(4.0), 900) * 12)
     fade = int(SR * .25)
     gurgle[:fade] = gurgle[:fade] * np.linspace(0, 1, fade) + gurgle[-fade:] * np.linspace(1, 0, fade)
     wav("waterfall", gurgle[:-fade], .5)
+
+def icon():
+    """The project icon: orange crosshair and the initials on a rusty dark plate, with a blood splat."""
+    from PIL import ImageDraw, ImageFont, ImageFilter
+    S = 512
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((8, 8, S - 8, S - 8), 84, fill=(24, 18, 16, 255), outline=(196, 88, 24, 255), width=14)
+    for i in range(0, S, 48):   # hazard stripes along the bottom
+        d.polygon([(i, S - 70), (i + 24, S - 70), (i + 48, S - 20), (i + 24, S - 20)], fill=(196, 88, 24, 255))
+    mask = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((8, 8, S - 8, S - 8), 84, fill=255)
+    layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    r0 = np.random.default_rng(4)
+    for _ in range(26):
+        x, y, r = r0.normal(330, 70), r0.normal(190, 70), r0.uniform(6, 34)
+        ld.ellipse((x - r, y - r, x + r, y + r), fill=(120, 6, 4, 235))
+    layer = layer.filter(ImageFilter.GaussianBlur(1.5))
+    img.alpha_composite(Image.composite(layer, Image.new("RGBA", (S, S), (0, 0, 0, 0)), mask))
+    d = ImageDraw.Draw(img)
+    c = (S // 2, S // 2 - 22)
+    d.ellipse((c[0] - 170, c[1] - 170, c[0] + 170, c[1] + 170), outline=(232, 120, 36, 255), width=16)
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        d.line((c[0] + dx * 120, c[1] + dy * 120, c[0] + dx * 214, c[1] + dy * 214), fill=(232, 120, 36, 255), width=16)
+    f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 190)
+    d.text((c[0], c[1] + 4), "DS", font=f, fill=(244, 238, 226, 255), anchor="mm", stroke_width=6, stroke_fill=(24, 18, 16, 255))
+    img.save(os.path.join(ROOT, "icon.png"))
 
 def intro_sounds():
     """Relay clunk with a mains buzz for the lamp, and the studio card hit."""
@@ -287,4 +325,4 @@ def menu_sounds():
     out[:len(tail)] += tail   # the last chord rings into the first, so the loop is seamless
     wav("menu_music", out, .4)
 
-textures(); sounds(); pbr_maps(); shotgun_sounds(); fx_assets(); intro_sounds(); reload_sounds(); menu_sounds(); print("textures and sounds written")
+textures(); sounds(); pbr_maps(); shotgun_sounds(); fx_assets(); icon(); intro_sounds(); reload_sounds(); menu_sounds(); print("textures and sounds written")

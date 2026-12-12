@@ -18,7 +18,7 @@ const WEAPONS := {
 		"mag": 2, "reserve": 32, "start_reserve": 22, "auto": false, "pellets": 20, "spread": 0.085, "reload": 2.1},
 	"smg": {"name": "Militia SMG", "model": "smg", "sound": "smg", "damage": 34.0, "delay": 0.085,
 		"mag": 32, "reserve": 224, "start_reserve": 160, "auto": true, "pellets": 1, "spread": 0.025, "reload": 2.0},
-	"hk433": {"name": "HK433", "model": "hk433", "sound": "rifle", "damage": 55.0, "delay": 0.086,
+	"hk433": {"name": "HK433", "model": "hk433", "sound": "rifle", "damage": 80.0, "delay": 0.086,
 		"mag": 30, "reserve": 210, "start_reserve": 150, "auto": true, "pellets": 1, "spread": 0.014, "reload": 2.3},
 	"arc": {"name": "Arc Rifle", "model": "arcrifle", "sound": "arc", "damage": 600.0, "delay": 0.45,
 		"mag": 12, "reserve": 60, "start_reserve": 48, "auto": true, "pellets": 1, "spread": 0.006, "reload": 2.2},

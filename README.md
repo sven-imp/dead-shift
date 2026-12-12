@@ -4,6 +4,12 @@ Round-based zombie survival in an abandoned occupied city, with a physics
 gravity tool. Original models, sounds and names, inspired by the feel of
 Half-Life 2 and Call of Duty Zombies.
 
+## Running in a browser
+Godot can export the game to the web, and it technically runs there, but it is **not recommended**:
+expect very poor performance (the web build has no threads or Vulkan, and this game is heavy on
+physics, particles and post-processing), and some assets may be displayed wrongly (some shaders,
+materials and effects are not supported by the WebGL renderer). Use the Windows or Linux build.
+
 ## System requirements
 Hardware figures are estimates from a software-rendered test machine, not measured on real
 hardware, so treat them as a guide.
