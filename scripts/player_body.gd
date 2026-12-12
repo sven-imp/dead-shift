@@ -8,6 +8,11 @@ const BACK := 0.3         # metres behind the eyes
 var _model: Node3D
 var _anim: AnimationPlayer
 var _angle := 0.0
+var _hand: BoneAttachment3D
+var _held: Node3D
+var _guns := {}
+var held_name := ""
+const SKIP := ["glove", "sleeve"]     # the world model carries no hands, the body has its own
 
 func _ready() -> void:
 	position = Vector3(0, 0, BACK)
@@ -23,6 +28,46 @@ func _ready() -> void:
 	for a in ["idle", "walk", "run"]:
 		_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	_anim.play("idle")
+	var skel: Skeleton3D = _model.find_children("*", "Skeleton3D", true, false)[0]
+	_hand = BoneAttachment3D.new()
+	_hand.bone_name = "forearm.R"
+	skel.add_child(_hand)
+
+## Puts the weapon you are holding into the body's right hand (it only ever shows up in shadows).
+func hold(model_name: String) -> void:
+	if model_name == held_name:
+		return
+	held_name = model_name
+	if _held:
+		_held.visible = false
+	if model_name == "":
+		_held = null
+		return
+	if not _guns.has(model_name):
+		var g: Node3D = PBR.spawn(model_name)
+		for mi: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false):
+			mi.mesh = _without_hands(mi.mesh)
+			mi.layers = 1 << (LAYER - 1)
+			mi.extra_cull_margin = 1.0
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		for ap: AnimationPlayer in g.find_children("*", "AnimationPlayer", true, false):
+			ap.queue_free()
+		# barrel along the forearm, a little ahead of the glove
+		g.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0.30, 0))
+		_hand.add_child(g)
+		_guns[model_name] = g
+	_held = _guns[model_name]
+	_held.visible = true
+
+static func _without_hands(src: Mesh) -> Mesh:
+	var out := ArrayMesh.new()
+	for s in src.get_surface_count():
+		var m := src.surface_get_material(s)
+		if m and SKIP.has(m.resource_name):
+			continue
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, src.surface_get_arrays(s))
+		out.surface_set_material(out.get_surface_count() - 1, m)
+	return out
 
 func animation() -> String:
 	return _anim.current_animation if _anim.current_animation != "" else _anim.assigned_animation

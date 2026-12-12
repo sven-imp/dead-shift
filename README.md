@@ -77,6 +77,8 @@ and in the pause menu.
 - Sawblades cut infected clean in half and slice through lines of them; barrels explode (shoot or throw them),
   with a fireball, smoke, debris, a scorch mark and camera shake, and leave a fire that burns
   anything standing in it. From round 3 a rare wooden infected, Tung Tung Tung Sahur, drums its way in.
+  (Tung Tung Tung Sahur is an internet meme. It was added as a funny joke, on purpose, and it is also
+  mentioned in the in-game Credits.)
 - Dead infected and mites become physics ragdolls (Jolt) and bleed onto the street;
   explosions throw them around.
 - The pistol, SMG and HK433 eject brass; they and the Arc Rifle have separate reload animations.

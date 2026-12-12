@@ -147,6 +147,8 @@ func weapon_name() -> String:
 func _equip(model_name: String) -> void:
 	_cues.clear()
 	_eject_in = -1.0
+	if body:
+		body.hold(model_name)
 	if _view:
 		_view.visible = false
 	if not _views.has(model_name):

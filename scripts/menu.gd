@@ -269,7 +269,8 @@ func show_options() -> void:
 func show_credits() -> void:
 	_show_window("CREDITS")
 	var lines := [["Game", "SVEN-IMP"], ["Engine", "Godot Engine"], ["Physics", "Jolt Physics"],
-		["Models and animation", "Blender"], ["Programming, models, sounds", "Claude (Anthropic)"]]
+		["Models and animation", "Blender"], ["Programming, models, sounds", "Claude (Anthropic)"],
+		["Tung Tung Tung Sahur", "Added as a joke, on purpose"]]
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 40)
