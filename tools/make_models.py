@@ -246,22 +246,25 @@ def action(arm, name, keys):
     for pb in arm.pose.bones:
         pb.rotation_quaternion = (1, 0, 0, 0); pb.location = (0, 0, 0)
 
-def inspect_anim():
+def inspect_anim(sc=1.0, push=0.0):
     """A long look at the weapon: turn it over, check both sides and the top, hold it back up."""
     arm = next((o for o in bpy.data.objects if o.type == 'ARMATURE'), None)
     if arm is None or arm.pose.bones.get("gun") is None or arm.pose.bones.get("lhand") is None:
         return
     n = 96
+    # long guns swing their stock through the camera: turn less, push the gun out ahead
     gun = keys(n, (0, Z, Z), (.14, (-6, 8, 6), (-.02, .03, .05)), (.30, (-8, 62, 16), (-.045, .05, .08)),
                (.46, (6, -58, -22), (.02, .05, .08)), (.62, (-18, 12, 32), (-.01, .05, .07)),
                (.78, (-10, 4, 6), (-.01, .03, .04)), (.90, (3, 0, -2), (0, .0, .01)), (1, Z, Z))
+    gun = [(f, r, (l[0], l[1], l[2] - push * math.sin(math.pi * f / n))) for f, r, l in gun]
+    gun = [(f, tuple(c * sc for c in r), l) for f, r, l in gun]
     lh = keys(n, (0, Z, Z), (.14, Z, (-.01, -.02, -.02)), (.30, Z, (-.02, -.03, -.03)), (.46, Z, (-.02, -.05, -.03)),
               (.62, Z, (-.03, -.04, -.04)), (.78, Z, (-.01, -.02, -.01)), (1, Z, Z))
     action(arm, "inspect", {"gun": gun, "lhand": lh})
 
 def save(name):
     if name in ("pistol", "smg", "hk433", "shotgun", "ssg", "arcrifle"):
-        inspect_anim()
+        inspect_anim(*{"shotgun": (.4, .1), "ssg": (.45, .09), "arcrifle": (.7, .05), "hk433": (.8, .03)}.get(name, (1.0, 0.0)))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "blender", name + ".blend"), compress=True)
     bpy.ops.export_scene.gltf(filepath=os.path.join(ROOT, "models", name + ".glb"),
                               export_format='GLB', export_yup=True,
@@ -681,11 +684,11 @@ def box_mag_reload(a, grab, handle, travel=.085):
     for empty in (False, True):
         n = 72 if empty else 60
         e = (lambda t: t * 60 / 72) if empty else (lambda t: t)
-        tilt = ((16, 38, 10), (-.055, .02, .105))
-        gun = [(0, Z, Z), (e(.13), *tilt), (e(.22), (19, 43, 11), (-.055, .02, .105)), (e(.62), *tilt),
-               (e(.72), (11, 34, 8), (-.055, .02, .13)), (e(.78), *tilt)]
-        mag = [(0, Z, Z), (e(.18), Z, Z), (e(.28), (-12, 0, 0), pulled), (e(.40), (40, 30, 0), (-.06, -.05, -.62)),
-               (e(.41), Z, (-.14, -.10, -.55)), (e(.60), (-16, 0, 0), (-.01, .0, -.17)), (e(.70), (-10, 0, 0), (0, .0, -.04)),
+        tilt = ((12, 24, 9), (-.05, .02, .09))
+        gun = [(0, Z, Z), (e(.13), *tilt), (e(.22), (14, 28, 10), (-.05, .02, .09)), (e(.62), *tilt),
+               (e(.72), (9, 22, 7), (-.05, .02, .11)), (e(.78), *tilt)]
+        mag = [(0, Z, Z), (e(.18), Z, Z), (e(.28), (-12, 0, 0), pulled), (e(.34), (35, 18, 6), (-.03, -.04, -.45)), (e(.40), (80, 40, 10), (-.05, -.08, -1.1)),
+               (e(.405), Z, (-.14, -.10, -.55)), (e(.60), (-16, 0, 0), (-.01, .0, -.17)), (e(.70), (-10, 0, 0), (0, .0, -.04)),
                (e(.75), Z, Z), (1, Z, Z)]
         add = lambda a_, b_: tuple(x + y for x, y in zip(a_, b_))
         lh = [(0, Z, Z), (e(.15), Z, grab), (e(.18), Z, grab), (e(.28), Z, add(grab, pulled)), (e(.41), Z, add(grab, (-.14, -.10, -.55))),
