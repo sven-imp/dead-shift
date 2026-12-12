@@ -63,6 +63,7 @@ and in the pause menu.
 |---|---|
 | WASD / Shift / Space | move / sprint / jump |
 | Ctrl or C (hold) | crouch |
+| ` (backtick) | developer console (`help` lists commands: god, give, points, round, spawn...) |
 | T | inspect your weapon (any gun; firing or reloading cancels it) |
 | Left click / R | shoot / reload |
 | V | wrench melee |

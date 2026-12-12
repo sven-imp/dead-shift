@@ -670,6 +670,18 @@ func foley_and_body() -> void:
 	await frames(3)
 	check("inspect animation plays", p._anim.current_animation == "inspect" and InputMap.has_action("inspect"))
 	p.fire()
+	var c: DevConsole = game.console
+	var pts: int = p.points
+	check("console: points", c.run("points 1234").begins_with("points = 1234") and p.points == 1234)
+	p.points = pts
+	check("console: give", c.run("give shotgun") == "gave shotgun" and p.has_weapon("shotgun"))
+	var was_god: bool = p.god
+	p.god = false
+	check("console: god toggles", c.run("god").contains("ON") and p.god and c.run("god").contains("off") and not p.god)
+	p.god = was_god
+	check("console: unknown command", c.run("frobnicate").contains("unknown"))
+	check("console: help lists weapons", c.run("help").contains("hk433"))
+	check("body has crouch animations", p.body._anim.has_animation("crouch") and p.body._anim.has_animation("crouch_walk"))
 	check("controller bindings", InputMap.action_get_events("fire").any(func(e): return e is InputEventJoypadMotion)
 		and InputMap.action_get_events("reload").any(func(e): return e is InputEventJoypadButton))
 	check("tung tung tung sahur exists", z.tung and z.find_children("*", "BoneAttachment3D", true, false).size() >= 2)

@@ -25,7 +25,7 @@ func _ready() -> void:
 		if mi.name == "upper":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	_anim = _model.find_children("*", "AnimationPlayer", true, false)[0]
-	for a in ["idle", "walk", "run"]:
+	for a in ["idle", "walk", "run", "crouch", "crouch_walk"]:
 		_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	_anim.play("idle")
 	var skel: Skeleton3D = _model.find_children("*", "Skeleton3D", true, false)[0]
@@ -73,16 +73,21 @@ func animation() -> String:
 	return _anim.current_animation if _anim.current_animation != "" else _anim.assigned_animation
 
 ## local: our velocity in the player's own space (-Z is forward)
-func move(local: Vector3, on_floor: bool, delta: float) -> void:
+func move(local: Vector3, on_floor: bool, delta: float, crouching := false) -> void:
 	var speed := Vector2(local.x, local.z).length()
 	var want := "idle"
 	var rate := 1.0
 	var angle := 0.0
 	if not on_floor:
 		want = "jump"
+	elif crouching and speed <= 0.5:
+		want = "crouch"
 	elif speed > 0.5:
 		want = "run" if speed > 5.4 else "walk"
 		rate = speed / (5.2 if want == "run" else 2.4)
+		if crouching:
+			want = "crouch_walk"
+			rate = speed / 1.3
 		var backwards := local.z > speed * 0.35
 		var d := -local if backwards else local
 		angle = clampf(atan2(d.x, -d.z), -1.1, 1.1)

@@ -433,7 +433,7 @@ func _physics_process(delta: float) -> void:
 	_holder.position = Vector3(0.11 + cos(_bob) * 0.006 + _sway.x * 0.012 - _strafe * 0.0015,
 		-0.108 - absf(sin(_bob)) * 0.008 - _land * 0.07 + _sway.y * 0.01, -0.27 + _land * 0.04)
 
-	body.move(Basis(Vector3.UP, -yaw) * velocity, is_on_floor(), delta)
+	body.move(Basis(Vector3.UP, -yaw) * velocity, is_on_floor(), delta, crouching)
 	_timed_effects(delta)
 	_weapons(delta, sprinting)
 	_interact()

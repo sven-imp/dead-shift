@@ -7,6 +7,7 @@ var player: Player
 var hud: HUD
 var fx: FX
 var menu_scene: MenuScene
+var console: DevConsole
 static var skip_title := false
 var round_num := 0
 var running := false
@@ -49,6 +50,9 @@ func _ready() -> void:
 	hud.game = self
 	add_child(hud)
 	level.apply_quality(HUD.high_quality)
+	console = DevConsole.new()
+	console.game = self
+	add_child(console)
 	var amb := AudioStreamPlayer.new()
 	amb.stream = Sfx.stream("ambience")
 	amb.volume_db = -9
@@ -164,6 +168,13 @@ func _input(event: InputEvent) -> void:
 		GameMenu.save_settings()
 		if is_instance_valid(hud.fullscreen_box):
 			hud.fullscreen_box.set_pressed_no_signal(GameMenu.fullscreen)
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_QUOTELEFT and running and not over \
+			and (console.is_open or not get_tree().paused):
+		console.toggle()
+		get_viewport().set_input_as_handled()
+		return
+	if console.is_open:
 		return
 	if event.is_action_pressed("pause") and running and not over:
 		if get_tree().paused:
