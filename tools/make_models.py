@@ -671,6 +671,12 @@ def box_mag_reload(a, grab, handle, travel=.085):
         else:
             gun += [(.92, Z, Z), (1, Z, Z)]
             lh += [(.92, Z, Z), (1, Z, Z)]
+        # realism: the release kicks the gun as the mag drops, the new mag is slapped home,
+        # then given a tug to check it is seated
+        gun += [(e(.27), (14, 37, 9), (-.055, .028, .105)), (e(.61), (21, 45, 12), (-.055, .005, .085)),
+                (e(.655), (17, 40, 10), (-.055, .03, .112)), (e(.68), (16, 38, 10), (-.055, .02, .105))]
+        gun.sort(key=lambda t: t[0])
+        gun = [g for i, g in enumerate(gun) if i == 0 or g[0] > gun[i - 1][0]]
         k.update({"gun": keys(n, *gun), "mag": keys(n, *mag), "lhand": keys(n, *lh)})
         action(a, "reload_empty" if empty else "reload", k)
 

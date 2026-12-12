@@ -653,6 +653,11 @@ func foley_and_body() -> void:
 	z.tung = true
 	z.health *= 4.0
 	z._make_tung()
+	p.give_weapon("hk433")
+	await frames(2)
+	check("body holds the equipped weapon (hk433)", p.body.held_name == "hk433" and p.body._held != null and p.body._held.visible)
+	p.equip_tether()
+	check("body holds the tether, hands stripped", p.body.held_name == "tether" and p.body._held.find_children("*", "MeshInstance3D", true, false).all(func(m): return m.mesh.get_surface_count() > 0))
 	check("tung tung tung sahur exists", z.tung and z.find_children("*", "BoneAttachment3D", true, false).size() >= 2)
 	z.queue_free()
 	await frames(2)
