@@ -658,6 +658,14 @@ func foley_and_body() -> void:
 	check("body holds the equipped weapon (hk433)", p.body.held_name == "hk433" and p.body._held != null and p.body._held.visible)
 	p.equip_tether()
 	check("body holds the tether, hands stripped", p.body.held_name == "tether" and p.body._held.find_children("*", "MeshInstance3D", true, false).all(func(m): return m.mesh.get_surface_count() > 0))
+	Input.action_press("crouch")
+	for i in 10: await get_tree().physics_frame
+	check("crouching lowers the player", p.crouching and p._cap.height < 1.2)
+	Input.action_release("crouch")
+	for i in 10: await get_tree().physics_frame
+	check("standing up again", not p.crouching and p._cap.height > 1.7)
+	check("controller bindings", InputMap.action_get_events("fire").any(func(e): return e is InputEventJoypadMotion)
+		and InputMap.action_get_events("reload").any(func(e): return e is InputEventJoypadButton))
 	check("tung tung tung sahur exists", z.tung and z.find_children("*", "BoneAttachment3D", true, false).size() >= 2)
 	z.queue_free()
 	await frames(2)

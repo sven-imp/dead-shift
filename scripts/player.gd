@@ -4,6 +4,8 @@ extends CharacterBody3D
 const WALK := 4.4
 const SPRINT := 6.8
 const EYE := 1.62
+const EYE_CROUCH := 1.05
+const CROUCH_SPEED := 0.5
 # ejection port of each case-throwing gun, in view-model space (the arc rifle is caseless)
 const EJECT_PORTS := {"pistol": Vector3(0.022, 0.052, -0.042), "smg": Vector3(0.028, 0.033, -0.062),
 	"hk433": Vector3(0.028, 0.030, -0.067),
@@ -66,6 +68,10 @@ var _shake := 0.0
 var _cues: Array = []      # [seconds left, sound]
 var _eject_in := -1.0      # shotgun shell waiting for the pump
 var body: PlayerBody
+var crouching := false
+var _eye := EYE
+var _shape: CollisionShape3D
+var _cap: CapsuleShape3D
 
 func _ready() -> void:
 	collision_layer = Defs.L_PLAYER
@@ -77,6 +83,8 @@ func _ready() -> void:
 	cs.shape = cap
 	cs.position.y = 0.9
 	add_child(cs)
+	_shape = cs
+	_cap = cap
 	camera = Camera3D.new()
 	camera.fov = GameMenu.fov
 	camera.near = 0.01
@@ -338,6 +346,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		flashlight.visible = not flashlight.visible
 		Sfx.play("empty", -6.0, 1.4)
 
+## Hold to crouch: a shorter body (fits under things, slower). Standing up needs headroom.
+func _crouch(delta: float) -> void:
+	var want := Input.is_action_pressed("crouch")
+	if want and is_on_floor():
+		crouching = true
+	elif crouching and not want and not test_move(global_transform, Vector3(0, 0.75, 0)):
+		crouching = false
+	var h := 1.1 if crouching else 1.8
+	_cap.height = h
+	_shape.position.y = h / 2.0
+	_eye = lerpf(_eye, EYE_CROUCH if crouching else EYE, minf(1.0, delta * 12.0))
+
 func _physics_process(delta: float) -> void:
 	_since_hurt += delta
 	_invuln = maxf(0.0, _invuln - delta)
@@ -355,13 +375,20 @@ func _physics_process(delta: float) -> void:
 
 	var input := Input.get_vector("left", "right", "forward", "back")
 	var wish := Basis(Vector3.UP, yaw) * Vector3(input.x, 0, input.y)
-	var sprinting := Input.is_action_pressed("sprint") and input.y < -0.1 and _reloading <= 0
-	var spd := SPRINT if sprinting else WALK
+	_crouch(delta)
+	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if look != Vector2.ZERO and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var rate := 2.6 * GameMenu.sensitivity / 2.2 * delta
+		yaw -= look.x * rate
+		pitch = clampf(pitch - look.y * rate * 0.8, -1.5, 1.5)
+		_sway += look * rate * 0.5
+	var sprinting := Input.is_action_pressed("sprint") and input.y < -0.1 and _reloading <= 0 and not crouching
+	var spd := SPRINT if sprinting else (WALK * CROUCH_SPEED if crouching else WALK)
 	var accel := 14.0 if is_on_floor() else 3.0
 	velocity.x = lerpf(velocity.x, wish.x * spd, minf(1.0, accel * delta))
 	velocity.z = lerpf(velocity.z, wish.z * spd, minf(1.0, accel * delta))
 	if is_on_floor():
-		velocity.y = 5.0 if Input.is_action_just_pressed("jump") else 0.0
+		velocity.y = 5.0 if Input.is_action_just_pressed("jump") and not crouching else 0.0
 	else:
 		velocity.y -= 15.0 * delta
 	move_and_slide()
@@ -378,7 +405,7 @@ func _physics_process(delta: float) -> void:
 	var moving := Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and moving > 0.5:
 		_bob += delta * moving * 1.8
-	camera.position.y = EYE + sin(_bob * 2.0) * 0.025
+	camera.position.y = _eye + sin(_bob * 2.0) * 0.025
 	var sprint_pose := Vector3(0.25, 0.55, 0) if sprinting and mode == "gun" and _melee <= 0 else Vector3.ZERO
 	_pose = _pose.lerp(sprint_pose, minf(1.0, delta * 10))
 	# weight: the weapon drags behind a turn, leans into a strafe and dips on landing

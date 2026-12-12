@@ -78,8 +78,10 @@ func _ready() -> void:
 func _input_map() -> void:
 	var keys := {"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "sprint": [KEY_SHIFT],
 		"jump": [KEY_SPACE], "reload": [KEY_R], "use": [KEY_E], "melee": [KEY_V], "flashlight": [KEY_F],
-		"slot1": [KEY_1], "slot2": [KEY_2], "tether": [KEY_Q, KEY_3], "pause": [KEY_ESCAPE]}
-	for a in ["fire", "aim", "next_weapon", "prev_weapon"] + keys.keys():
+		"slot1": [KEY_1], "slot2": [KEY_2], "tether": [KEY_Q, KEY_3], "pause": [KEY_ESCAPE],
+		"crouch": [KEY_CTRL, KEY_C]}
+	var extra := ["fire", "aim", "next_weapon", "prev_weapon", "look_left", "look_right", "look_up", "look_down"]
+	for a in extra + keys.keys():
 		if not InputMap.has_action(a):
 			InputMap.add_action(a)
 		InputMap.action_erase_events(a)
@@ -92,6 +94,28 @@ func _input_map() -> void:
 		var e := InputEventMouseButton.new()
 		e.button_index = pair[1]
 		InputMap.action_add_event(pair[0], e)
+	_gamepad_map()
+
+## Controller: sticks move and look, triggers shoot and aim, face buttons act.
+func _gamepad_map() -> void:
+	var sticks := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "forward": [JOY_AXIS_LEFT_Y, -1.0],
+		"back": [JOY_AXIS_LEFT_Y, 1.0], "look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0],
+		"look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0],
+		"fire": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "aim": [JOY_AXIS_TRIGGER_LEFT, 1.0]}
+	for a in sticks:
+		var m := InputEventJoypadMotion.new()
+		m.axis = sticks[a][0]
+		m.axis_value = sticks[a][1]
+		InputMap.action_add_event(a, m)
+		InputMap.action_set_deadzone(a, 0.25 if a not in ["fire", "aim"] else 0.4)
+	var buttons := {"jump": JOY_BUTTON_A, "melee": JOY_BUTTON_B, "reload": JOY_BUTTON_X, "use": JOY_BUTTON_Y,
+		"sprint": JOY_BUTTON_LEFT_STICK, "crouch": JOY_BUTTON_RIGHT_STICK, "next_weapon": JOY_BUTTON_RIGHT_SHOULDER,
+		"prev_weapon": JOY_BUTTON_LEFT_SHOULDER, "tether": JOY_BUTTON_DPAD_UP, "flashlight": JOY_BUTTON_DPAD_DOWN,
+		"slot1": JOY_BUTTON_DPAD_LEFT, "slot2": JOY_BUTTON_DPAD_RIGHT, "pause": JOY_BUTTON_START}
+	for a in buttons:
+		var e := InputEventJoypadButton.new()
+		e.button_index = buttons[a]
+		InputMap.action_add_event(a, e)
 
 func _open_title() -> void:
 	menu_scene = MenuScene.new()
