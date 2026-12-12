@@ -40,6 +40,9 @@ A short cinematic plays at launch; any key or click skips it. The studio name on
 the studio card is `STUDIO` in `scripts/intro.gd`; a second card names the engine (Godot).
 
 ## Menu
+Options (mouse, field of view, volume, graphics, full screen / F11) are saved to
+`user://settings.cfg`; Credits is in the menu.
+
 The title screen plays over a live view of the plaza. Options and controls are there
 and in the pause menu.
 
@@ -57,13 +60,14 @@ and in the pause menu.
 ## How it works
 - Survive rounds. Hits and kills earn points.
 - Spend points on doors, wall guns (Shotgun 750, SMG 1200, HK433 2200), the salvage crate
-  (950, only source of the Arc Rifle), ammo resupply chests (500), perks and the Overcharger (5000).
+  (950, the only source of the Arc Rifle and the Super Shotgun), ammo resupply chests (500), perks and the Overcharger (5000).
 - Start the generator in the Workshop to power Plated Vest, Quick Hands and the
   Overcharger. Second Wind (start room) needs no power.
 - Health shows lower left. It recovers on its own only up to half; green medkits (one per area,
   restocked after 45 s) restore 50.
-- Sawblades cut through lines of infected; barrels explode (shoot or throw them),
-  with a fireball, smoke, debris, a scorch mark and camera shake.
+- Sawblades cut infected clean in half and slice through lines of them; barrels explode (shoot or throw them),
+  with a fireball, smoke, debris, a scorch mark and camera shake, and leave a fire that burns
+  anything standing in it. From round 3 a rare wooden infected, Tung Tung Tung Sahur, drums its way in.
 - Dead infected and mites become physics ragdolls (Jolt) and bleed onto the street;
   explosions throw them around.
 - The pistol, SMG and HK433 eject brass; they and the Arc Rifle have separate reload animations.

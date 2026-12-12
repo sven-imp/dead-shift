@@ -16,7 +16,7 @@ const BONES := {
 var simulator: PhysicalBoneSimulator3D
 var bodies: Array = []
 
-func start(_owner: Node, model: Node3D, velocity: Vector3, hit_bone: String) -> void:
+func start(_owner: Node, model: Node3D, velocity: Vector3, hit_bone: String, cut := false) -> void:
 	var skeleton: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	if skeleton.find_bone("head") < 0:
 		_start_mite(skeleton, velocity)
@@ -49,7 +49,9 @@ func start(_owner: Node, model: Node3D, velocity: Vector3, hit_bone: String) -> 
 		pb.add_child(cs)
 		# bones run along their local +Y; the joint sits at the bone's head
 		pb.body_offset = Transform3D(Basis(), Vector3(0, length / 2.0, 0))
-		if d[3] > 0.0:
+		if cut and key == "spine":   # sliced through the middle: the upper half is simply not attached
+			pb.joint_type = PhysicalBone3D.JOINT_TYPE_NONE
+		elif d[3] > 0.0:
 			pb.joint_offset = Transform3D(Basis(Vector3(0, 0, 1), PI / 2.0), Vector3(0, -length / 2.0, 0))
 			pb.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
 			pb.set("joint_constraints/swing_span", d[3])

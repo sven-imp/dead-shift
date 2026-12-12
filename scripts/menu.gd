@@ -9,6 +9,33 @@ const PALE := Color(0.86, 0.86, 0.82)
 static var volume := 0.8
 static var sensitivity := 2.2
 static var fov := 78.0       # vertical, in degrees
+static var fullscreen := false
+
+const SETTINGS := "user://settings.cfg"
+
+static func load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS) != OK:
+		return
+	volume = clampf(float(cfg.get_value("options", "volume", volume)), 0.0, 1.0)
+	sensitivity = clampf(float(cfg.get_value("options", "sensitivity", sensitivity)), 0.5, 5.0)
+	fov = clampf(float(cfg.get_value("options", "fov", fov)), 55.0, 100.0)
+	fullscreen = bool(cfg.get_value("options", "fullscreen", fullscreen))
+	HUD.high_quality = bool(cfg.get_value("options", "high_quality", HUD.high_quality))
+
+static func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("options", "volume", volume)
+	cfg.set_value("options", "sensitivity", sensitivity)
+	cfg.set_value("options", "fov", fov)
+	cfg.set_value("options", "fullscreen", fullscreen)
+	cfg.set_value("options", "high_quality", HUD.high_quality)
+	cfg.save(SETTINGS)
+
+static func apply_fullscreen() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 
 var game
 var mode := "title"           # title, pause, over
@@ -131,6 +158,7 @@ func open(p_mode: String, summary := "") -> void:
 		"over": _list.add_child(_entry("TRY AGAIN", func(): game.restart(true)))
 	_list.add_child(_entry("OPTIONS", show_options))
 	_list.add_child(_entry("CONTROLS", show_controls))
+	_list.add_child(_entry("CREDITS", show_credits))
 	if mode != "title":
 		_list.add_child(_entry("MAIN MENU", func(): game.restart(false)))
 	_list.add_child(_entry("QUIT", func(): get_tree().quit()))
@@ -202,17 +230,20 @@ func show_options() -> void:
 	_show_window("OPTIONS")
 	_slider("Mouse sensitivity", 0.5, 5.0, sensitivity, func(x):
 		sensitivity = x
-		game.player.sensitivity = x * 0.001)
+		game.player.sensitivity = x * 0.001
+		save_settings())
 	var view := _slider("Field of view", 55.0, 100.0, fov, func(x):
 		fov = x
-		game.player.camera.fov = x, 1.0)
+		game.player.camera.fov = x
+		save_settings(), 1.0)
 	var degrees := _label("%d°" % fov, 22, ORANGE)
 	degrees.custom_minimum_size.x = 56
 	view.get_parent().add_child(degrees)
 	view.value_changed.connect(func(x): degrees.text = "%d°" % x)
 	_slider("Volume", 0.0, 1.0, volume, func(x):
 		volume = x
-		AudioServer.set_bus_volume_db(0, linear_to_db(x)))
+		AudioServer.set_bus_volume_db(0, linear_to_db(x))
+		save_settings())
 	var quality := CheckButton.new()
 	quality.text = "High quality graphics"
 	quality.add_theme_font_size_override("font_size", 22)
@@ -220,8 +251,34 @@ func show_options() -> void:
 	quality.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	quality.toggled.connect(func(on: bool):
 		HUD.high_quality = on
-		game.level.apply_quality(on))
+		game.level.apply_quality(on)
+		save_settings())
 	_window_body.add_child(quality)
+	var full := CheckButton.new()
+	full.text = "Full screen (F11)"
+	full.add_theme_font_size_override("font_size", 22)
+	full.button_pressed = fullscreen
+	full.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	full.toggled.connect(func(on: bool):
+		fullscreen = on
+		apply_fullscreen()
+		save_settings())
+	_window_body.add_child(full)
+	game.hud.fullscreen_box = full
+
+func show_credits() -> void:
+	_show_window("CREDITS")
+	var lines := [["Game", "SVEN-IMP"], ["Engine", "Godot Engine"], ["Physics", "Jolt Physics"],
+		["Models and animation", "Blender"], ["Programming, models, sounds", "Claude (Anthropic)"]]
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 40)
+	grid.add_theme_constant_override("v_separation", 8)
+	for row in lines:
+		grid.add_child(_label(row[0], 22, ORANGE))
+		grid.add_child(_label(row[1], 22, PALE))
+	_window_body.add_child(grid)
+	_window_body.add_child(_label("Thanks for playing.", 22, Color(0.75, 0.73, 0.68)))
 
 func show_controls() -> void:
 	_show_window("CONTROLS")

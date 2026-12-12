@@ -112,6 +112,8 @@ def sounds():
     wav("launch", sine(np.linspace(600, 45, int(SR * .35)), .35) * env(.35) + lp(white(.35), 5) * env(.35, .001, 4), .85)
     wav("hum", (sine(96, 1.0) + sine(193, 1.0) * .5 + sine(289, 1.0) * .25), .22)
     wav("explode", lp(white(1.4), 18) * env(1.4, .002, 2.5) + sine(np.linspace(90, 25, int(SR * 1.4)), 1.4) * env(1.4, .002, 2), 1.0)
+    wav("tung", (sine(np.linspace(330, 170, int(SR * .28)), .28) * env(.28, .001, 9) + lp(white(.28), 6) * env(.28, .0005, 40) * .5), .8)
+    wav("ssg", gun(.75, 105, 4, 1.7), 1.0)
     wav("clank", (sine(740, .3) + sine(1180, .3) + sine(1930, .3) * .5) * env(.3, .001, 4), .5)
     wind = lp(lp(white(8.0), 40), 20) * (1 + .5 * np.sin(2 * np.pi * t(8.0) / 8))
     drone = (sine(55, 8.0) + sine(55.5, 8.0) + sine(82.5, 8.0) * .5) * .03
