@@ -24,7 +24,7 @@ hardware, so treat them as a guide.
 | GPU | Vulkan 1.0 or OpenGL 3.3 capable (integrated graphics, "High quality graphics" off) | Dedicated GPU with Vulkan 1.2, 4 GB VRAM |
 | Display | 1280x720 | 1920x1080 |
 | Disk | 500 MB free | 1 GB free (editor and imported assets) |
-| Input | Keyboard and mouse | Keyboard and mouse |
+| Input | Keyboard and mouse | Keyboard and mouse, or a gamepad |
 
 Software:
 - Windows 10/11 64-bit or a current 64-bit Linux (export presets for both are included).
@@ -34,6 +34,9 @@ Software:
   Blender 4.x or the `bpy` pip module (`tools/make_models.py`).
 
 ## Play
+(The project targets Godot 4.7 for now. The creator runs EndeavourOS, so the move to Godot 4.8 will only
+happen once Arch Linux packages it. Until then 4.7 is the supported version.)
+
 1. Install Godot 4.7 or newer (standard build): https://godotengine.org/download
 2. Unzip, open Godot, choose **Import**, pick `project.godot`.
 3. Press **F5**. (The first open takes a few seconds to import assets.)
@@ -59,12 +62,17 @@ and in the pause menu.
 | Key | Action |
 |---|---|
 | WASD / Shift / Space | move / sprint / jump |
+| Ctrl or C (hold) | crouch |
 | Left click / R | shoot / reload |
 | V | wrench melee |
 | 1, 2, mouse wheel | switch guns |
 | Q or 3 | mag-tether (right click grab, left click hurl) |
 | E | buy / use; hold to repair windows |
 | F / Esc | flashlight / pause |
+
+Gamepad: left stick move, right stick look, RT / LT shoot / aim, A jump, X reload, Y use,
+B wrench, L3 sprint, R3 crouch, bumpers cycle guns, D-pad left / right pick a gun, up the tether,
+down the flashlight, Start pause. The menus are still mouse-driven.
 
 ## How it works
 - Survive rounds. Hits and kills earn points.

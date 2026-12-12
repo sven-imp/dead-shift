@@ -184,6 +184,18 @@ def action(arm, name, keys):
     """keys: {bone: [(frame, (rx,ry,rz) degrees, (x,y,z) offset), ...]} in armature axes."""
     if not arm.animation_data: arm.animation_data_create()
     keys = dict(keys)
+    if name.startswith("reload") and "lhand" in keys:
+        # the support hand turns at the wrist as it travels: palm rolls to take the mag / shell, then back
+        turned = []
+        for k in keys["lhand"]:
+            loc = k[2] if len(k) > 2 else (0, 0, 0)
+            if len(k) > 1 and any(abs(c) > 1e-6 for c in k[1]):
+                turned.append(k); continue
+            away = min(1.0, math.sqrt(sum(c * c for c in loc)) / 0.22)
+            away = away * away * (3 - 2 * away)
+            side = -1.0 if loc[0] > 0 else 1.0
+            turned.append((k[0], (28 * away, -58 * away, 14 * away * side), loc))
+        keys["lhand"] = turned
     last = max(k[0] for seq in keys.values() for k in seq)
     for bn, axis in BEND.items():
         if bn in keys or arm.pose.bones.get(bn) is None: continue
