@@ -180,12 +180,14 @@ def rig(name, mesh, bones):
     mod.object = ob
     return ob
 
+ROLL = float(os.environ.get('ROLL', '1'))
+
 def action(arm, name, keys):
     """keys: {bone: [(frame, (rx,ry,rz) degrees, (x,y,z) offset), ...]} in armature axes."""
     if not arm.animation_data: arm.animation_data_create()
     keys = dict(keys)
     if name.startswith("reload") and "lhand" in keys:
-        # the support hand turns at the wrist as it travels: palm rolls to take the mag / shell, then back
+        # the support hand turns at the wrist as it travels: a slight wrist turn (kept small: the sleeve is skinned to this bone and swings with it)
         turned = []
         for k in keys["lhand"]:
             loc = k[2] if len(k) > 2 else (0, 0, 0)
@@ -194,7 +196,7 @@ def action(arm, name, keys):
             away = min(1.0, math.sqrt(sum(c * c for c in loc)) / 0.22)
             away = away * away * (3 - 2 * away)
             side = -1.0 if loc[0] > 0 else 1.0
-            turned.append((k[0], (28 * away, -58 * away, 14 * away * side), loc))
+            turned.append((k[0], (7 * away * ROLL, -16 * away * ROLL, 4 * away * side * ROLL), loc))
         keys["lhand"] = turned
     last = max(k[0] for seq in keys.values() for k in seq)
     for bn, axis in BEND.items():
@@ -244,7 +246,22 @@ def action(arm, name, keys):
     for pb in arm.pose.bones:
         pb.rotation_quaternion = (1, 0, 0, 0); pb.location = (0, 0, 0)
 
+def inspect_anim():
+    """A long look at the weapon: turn it over, check both sides and the top, hold it back up."""
+    arm = next((o for o in bpy.data.objects if o.type == 'ARMATURE'), None)
+    if arm is None or arm.pose.bones.get("gun") is None or arm.pose.bones.get("lhand") is None:
+        return
+    n = 96
+    gun = keys(n, (0, Z, Z), (.14, (-6, 8, 6), (-.02, .03, .05)), (.30, (-8, 62, 16), (-.045, .05, .08)),
+               (.46, (6, -58, -22), (.02, .05, .08)), (.62, (-18, 12, 32), (-.01, .05, .07)),
+               (.78, (-10, 4, 6), (-.01, .03, .04)), (.90, (3, 0, -2), (0, .0, .01)), (1, Z, Z))
+    lh = keys(n, (0, Z, Z), (.14, Z, (-.01, -.02, -.02)), (.30, Z, (-.02, -.03, -.03)), (.46, Z, (-.02, -.05, -.03)),
+              (.62, Z, (-.03, -.04, -.04)), (.78, Z, (-.01, -.02, -.01)), (1, Z, Z))
+    action(arm, "inspect", {"gun": gun, "lhand": lh})
+
 def save(name):
+    if name in ("pistol", "smg", "hk433", "shotgun", "ssg", "arcrifle"):
+        inspect_anim()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "blender", name + ".blend"), compress=True)
     bpy.ops.export_scene.gltf(filepath=os.path.join(ROOT, "models", name + ".glb"),
                               export_format='GLB', export_yup=True,

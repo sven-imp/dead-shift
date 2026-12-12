@@ -187,6 +187,12 @@ func _idle_name() -> String:
 		return "idle_empty"
 	return "idle"
 
+## Look the weapon over (T). Firing, reloading or switching cuts it short.
+func inspect() -> void:
+	if mode != "gun" or _melee > 0 or _reloading > 0 or _cool > 0 or not _anim.has_animation("inspect"):
+		return
+	_play("inspect")
+
 func switch_to(index: int) -> void:
 	if _melee > 0 or index >= slots.size() or (mode == "gun" and index == slot):
 		return
@@ -342,6 +348,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		reload()
 	elif event.is_action_pressed("melee"):
 		melee()
+	elif event.is_action_pressed("inspect"):
+		inspect()
 	elif event.is_action_pressed("flashlight"):
 		flashlight.visible = not flashlight.visible
 		Sfx.play("empty", -6.0, 1.4)

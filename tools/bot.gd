@@ -664,6 +664,12 @@ func foley_and_body() -> void:
 	Input.action_release("crouch")
 	for i in 10: await get_tree().physics_frame
 	check("standing up again", not p.crouching and p._cap.height > 1.7)
+	p.give_weapon("smg")
+	p._cool = 0.0
+	p.inspect()
+	await frames(3)
+	check("inspect animation plays", p._anim.current_animation == "inspect" and InputMap.has_action("inspect"))
+	p.fire()
 	check("controller bindings", InputMap.action_get_events("fire").any(func(e): return e is InputEventJoypadMotion)
 		and InputMap.action_get_events("reload").any(func(e): return e is InputEventJoypadButton))
 	check("tung tung tung sahur exists", z.tung and z.find_children("*", "BoneAttachment3D", true, false).size() >= 2)
