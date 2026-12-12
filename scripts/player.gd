@@ -52,6 +52,11 @@ var _melee := 0.0
 var _melee_hit := -1.0
 var _since_hurt := 99.0
 var _bob := 0.0
+var _sway := Vector2.ZERO     # the weapon lags behind turning the view
+var _land := 0.0              # dip when landing
+var _was_air := 0.0
+var _strafe := 0.0
+var _pose := Vector3.ZERO
 var _kick := 0.0
 var _flash: OmniLight3D
 var _flash_t := 0.0
@@ -308,6 +313,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= event.relative.x * sensitivity
 		pitch = clampf(pitch - event.relative.y * sensitivity, -1.5, 1.5)
+		_sway += event.relative * sensitivity * 0.9
 	elif event.is_action_pressed("slot1"):
 		switch_to(0)
 	elif event.is_action_pressed("slot2"):
@@ -372,8 +378,23 @@ func _physics_process(delta: float) -> void:
 		_bob += delta * moving * 1.8
 	camera.position.y = EYE + sin(_bob * 2.0) * 0.025
 	var sprint_pose := Vector3(0.25, 0.55, 0) if sprinting and mode == "gun" and _melee <= 0 else Vector3.ZERO
-	_holder.rotation = _holder.rotation.lerp(sprint_pose, minf(1.0, delta * 10))
-	_holder.position = Vector3(0.11 + cos(_bob) * 0.006, -0.108 - absf(sin(_bob)) * 0.008, -0.27)
+	_pose = _pose.lerp(sprint_pose, minf(1.0, delta * 10))
+	# weight: the weapon drags behind a turn, leans into a strafe and dips on landing
+	_sway = _sway.lerp(Vector2.ZERO, minf(1.0, delta * 7.0)).limit_length(0.12)
+	var side := (basis.inverse() * velocity).x
+	_strafe = lerpf(_strafe, side, minf(1.0, delta * 6.0))
+	if not is_on_floor():
+		_was_air = minf(_was_air + delta, 1.0)
+	elif _was_air > 0.25:
+		_land = minf(_was_air * 0.9, 0.5)
+		_was_air = 0.0
+	else:
+		_was_air = 0.0
+	_land = lerpf(_land, 0.0, minf(1.0, delta * 6.0))
+	var weight := 1.0 if _melee <= 0 else 0.5
+	_holder.rotation = _pose + Vector3(-_sway.y * 0.35, -_sway.x * 0.45, _sway.x * 0.2 - _strafe * 0.006) * weight
+	_holder.position = Vector3(0.11 + cos(_bob) * 0.006 + _sway.x * 0.012 - _strafe * 0.0015,
+		-0.108 - absf(sin(_bob)) * 0.008 - _land * 0.07 + _sway.y * 0.01, -0.27 + _land * 0.04)
 
 	body.move(Basis(Vector3.UP, -yaw) * velocity, is_on_floor(), delta)
 	_timed_effects(delta)

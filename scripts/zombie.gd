@@ -72,6 +72,8 @@ func _ready() -> void:
 			_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	if tung:
 		_make_tung()
+	_play_move()
+	_desync()
 	_hitboxes()
 	collision_layer = Defs.L_ZOMBIE
 	_set_collision(state == "chase")
@@ -169,6 +171,14 @@ func _play_move() -> void:
 		_anim.play("run", 0.2, speed / 3.6)
 	else:
 		_anim.play("walk", 0.2, clampf(speed / (1.9 if kind == "brute" else 1.25), 0.8, 1.7))
+	_anim.speed_scale *= _pace
+
+## Each infected keeps its own gait, so a crowd never shuffles in step.
+var _pace := randf_range(0.88, 1.12)
+func _desync() -> void:
+	var clip := _anim.current_animation
+	if clip != "":
+		_anim.seek(randf() * _anim.get_animation(clip).length, true)
 
 func _face(dir: Vector3, delta: float) -> void:
 	if Vector2(dir.x, dir.z).length() > 0.01:

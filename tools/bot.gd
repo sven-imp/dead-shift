@@ -592,6 +592,12 @@ func foley_and_body() -> void:
 	var sm: StandardMaterial3D = splat.material_override
 	check("blood has a normal map and clearcoat", sm.normal_enabled and sm.normal_texture != null and sm.clearcoat_enabled)
 	check("project icon set", ProjectSettings.get_setting("application/config/icon") == "res://icon.png" and FileAccess.file_exists("res://icon.png"))
+	# death animations are gone (ragdolls do the dying)
+	for mdl in ["infected", "brute", "mite"]:
+		var zm: Node = load("res://models/%s.glb" % mdl).instantiate()
+		var zap: AnimationPlayer = zm.find_children("*", "AnimationPlayer", true, false)[0]
+		check("%s has no death animation" % mdl, not zap.has_animation("death") and zap.has_animation("walk"))
+		zm.free()
 	# settings are saved and restored
 	GameMenu.volume = 0.31
 	GameMenu.fov = 91.0

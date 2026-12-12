@@ -410,19 +410,21 @@ func _skyline() -> void:
 	rng.seed = 12
 	var dark := material("brick", Color(0.32, 0.29, 0.30), 0.25)
 	var lit := _glow(Color(0.85, 0.6, 0.28))
-	var spots := []
-	for x in range(-40, 41, 11):
-		spots.append(Vector3(x, 0, -31))
-		spots.append(Vector3(x, 0, 33))
-	for z in range(-20, 24, 11):
-		spots.append(Vector3(-35, 0, z))
-		spots.append(Vector3(34, 0, z))
-	for s in spots:
-		var h: float = rng.randf_range(7, 17)
-		var w := rng.randf_range(7, 10)
+	# an unbroken ring of buildings round the whole map, so nothing beyond it (the end of the ground,
+	# the horizon) can be seen between them
+	var spots := []   # [position, direction the windows face]
+	for x in range(-44, 45, 8):
+		spots.append([Vector3(x, 0, -31), Vector3(0, 0, 1)])
+		spots.append([Vector3(x, 0, 33), Vector3(0, 0, -1)])
+	for z in range(-23, 28, 8):
+		spots.append([Vector3(-35, 0, z), Vector3(1, 0, 0)])
+		spots.append([Vector3(34, 0, z), Vector3(-1, 0, 0)])
+	for e in spots:
+		var s: Vector3 = e[0]
+		var face: Vector3 = e[1]
+		var h: float = rng.randf_range(9, 17)
+		var w := rng.randf_range(9.5, 11.0)   # wider than the spacing: neighbours overlap
 		box(s + Vector3(0, h / 2, 0), Vector3(w, h, w), dark, 0)
-		var toward: Vector3 = -(s as Vector3).normalized()
-		var face := Vector3(signf(toward.x), 0, 0) if absf(s.x) > 30 else Vector3(0, 0, signf(toward.z))
 		var side := face.cross(Vector3.UP)
 		for i in 3:
 			if rng.randf() < 0.6:
