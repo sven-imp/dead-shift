@@ -578,6 +578,20 @@ func foley_and_body() -> void:
 	station.use(p)
 	check("ammo station needs points", p.slots[0].reserve == 3)
 	p.points = 10000
+	# hands have jointed fingers; blood is lit like a liquid; the HK433 outguns the SMG; the icon exists
+	for id in ["pistol", "smg", "hk433", "ssg", "shotgun", "tether"]:
+		var gm: Node = load("res://models/%s.glb" % Defs.WEAPONS[id].model if Defs.WEAPONS.has(id) else "res://models/tether.glb").instantiate()
+		var sk: Skeleton3D = gm.find_children("*", "Skeleton3D", true, false)[0]
+		var fingers := 0
+		for bi in sk.get_bone_count():
+			fingers += 1 if sk.get_bone_name(bi).begins_with("fr") or sk.get_bone_name(bi).begins_with("fl") else 0
+		check("%s hands have finger joints" % id, fingers >= 10, str(fingers))
+		gm.free()
+	check("HK433 hits harder than the SMG", Defs.WEAPONS.hk433.damage > Defs.WEAPONS.smg.damage)
+	var splat: MeshInstance3D = game.fx.mark(Vector3(0, 0.05, 14), Vector3.UP, 0.5, Color.RED, 1.0)
+	var sm: StandardMaterial3D = splat.material_override
+	check("blood has a normal map and clearcoat", sm.normal_enabled and sm.normal_texture != null and sm.clearcoat_enabled)
+	check("project icon set", ProjectSettings.get_setting("application/config/icon") == "res://icon.png" and FileAccess.file_exists("res://icon.png"))
 	# settings are saved and restored
 	GameMenu.volume = 0.31
 	GameMenu.fov = 91.0

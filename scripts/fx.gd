@@ -87,7 +87,15 @@ func mark(pos: Vector3, normal: Vector3, size: float, color: Color, life := 40.0
 	m.albedo_texture = _tex("splat")
 	m.albedo_color = color
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.12
+	# wet and thick: glossy clearcoat over a normal map made from the splat's own shape
+	m.roughness = 0.2
+	m.metallic_specular = 0.9
+	m.clearcoat_enabled = true
+	m.clearcoat = 1.0
+	m.clearcoat_roughness = 0.04
+	m.normal_enabled = true
+	m.normal_texture = _tex("splat_n")
+	m.normal_scale = 1.6
 	m.render_priority = -1
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
