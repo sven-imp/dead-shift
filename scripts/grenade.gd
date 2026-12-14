@@ -102,6 +102,7 @@ func setup(p_game, from: Vector3, velocity_: Vector3) -> void:
 	add_child(_lamp)
 	add_to_group("grenades")
 
+# Counts down from 3 and beeps faster to remind you that you made a decision.
 func _physics_process(delta: float) -> void:
 	_t -= delta
 	_beep -= delta
@@ -118,6 +119,7 @@ func _physics_process(delta: float) -> void:
 	if _t <= 0.0:
 		detonate()
 
+# The part everyone has been waiting for. Contents may shatter on arrival.
 func detonate() -> void:
 	if not is_inside_tree():
 		return

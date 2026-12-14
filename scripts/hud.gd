@@ -42,6 +42,7 @@ func _label(size: int, color: Color, preset: int, offset: Vector2, align := HORI
 	l.offset_bottom = offset.y + size * 1.4
 	return l
 
+# All the numbers that tell you how doomed you are, in a tasteful font.
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_root = Control.new()

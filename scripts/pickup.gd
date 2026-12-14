@@ -46,6 +46,7 @@ func _ready() -> void:
 	light.light_energy = 1.5
 	add_child(light)
 
+# Spins and bobs. Pickups have nothing else to do and no health insurance.
 func _process(delta: float) -> void:
 	_t += delta
 	_core.rotation = Vector3(_t * 1.3, _t * 2.1, 0.6)

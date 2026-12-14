@@ -60,6 +60,7 @@ func setup(from: Transform3D, inherit: Vector3, p_kind: String) -> void:
 		velocity = right * randf_range(1.2, 1.9) + up * randf_range(0.8, 1.4) + back * randf_range(-0.1, 0.4) + inherit
 		_spin = Vector3(randf_range(-18, 18), randf_range(-25, 25), randf_range(-18, 18))
 
+# Tiny brass cylinders obeying the law. The only citizens who do.
 func _physics_process(delta: float) -> void:
 	_age += delta
 	if _age > (10.0 if kind == "shell" else 5.0):

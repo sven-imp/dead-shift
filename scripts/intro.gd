@@ -146,9 +146,27 @@ func _build_card() -> void:
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override("separation", 10)
 	_engine.add_child(lines)
+	var logo := _godot_logo()
+	if logo:
+		lines.add_child(logo)
 	var v := Engine.get_version_info()
 	lines.add_child(_label("M A D E   W I T H", 28, Color(0.75, 0.72, 0.68)))
 	lines.add_child(_label("GODOT ENGINE %d.%d" % [v.major, v.minor], 88, Color(0.95, 0.95, 0.92)))
+
+## The official Godot logo (CC BY 4.0, Andrea Calabro) is shown when its file is in the project.
+## Drop it at textures/godot_logo.svg or textures/godot_logo.png.
+func _godot_logo() -> Control:
+	for path in ["res://textures/godot_logo.svg", "res://textures/godot_logo.png"]:
+		if ResourceLoader.exists(path):
+			var tex := load(path) as Texture2D
+			if tex:
+				var r := TextureRect.new()
+				r.texture = tex
+				r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				r.custom_minimum_size = Vector2(0, 220)
+				return r
+	return null
 
 func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
@@ -180,6 +198,7 @@ func _light(on: float) -> void:
 	_lamp.light_energy = 9.0 * on
 	_bulb.emission_energy_multiplier = 3.0 * on
 
+# The whole cinematic, in one tween, with great confidence and no film crew.
 func _run() -> void:
 	var t := create_tween()
 	t.tween_interval(0.5)
@@ -219,6 +238,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		finish()
 
+# Skips the cinematic. We worked hard on that, but it is fine, truly.
 func finish() -> void:
 	if _done:
 		return

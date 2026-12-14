@@ -33,6 +33,7 @@ func _ready() -> void:
 	_hand.bone_name = "forearm.R"
 	skel.add_child(_hand)
 
+# Gives your invisible body an invisible gun. Only its shadow knows.
 ## Puts the weapon you are holding into the body's right hand (it only ever shows up in shadows).
 func hold(model_name: String) -> void:
 	if model_name == held_name:
@@ -72,6 +73,7 @@ static func _without_hands(src: Mesh) -> Mesh:
 func animation() -> String:
 	return _anim.current_animation if _anim.current_animation != "" else _anim.assigned_animation
 
+# Walks the legs you can only see if you look down. They are very good legs.
 ## local: our velocity in the player's own space (-Z is forward)
 func move(local: Vector3, on_floor: bool, delta: float, crouching := false) -> void:
 	var speed := Vector2(local.x, local.z).length()

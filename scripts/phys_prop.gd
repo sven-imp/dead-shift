@@ -54,6 +54,7 @@ func half_height() -> float:
 func bulk() -> float:
 	return {"barrel": 1.0, "crate": 0.8, "block": 0.15, "sawblade": 0.0}[kind]
 
+# Picks up a crate with your mind. Bring a friend, or the Mag-Tether.
 func grab() -> void:
 	held = true
 	thrown = 0.0

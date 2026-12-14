@@ -8,6 +8,7 @@ func stream(name: String) -> AudioStream:
 		_cache[name] = load("res://sounds/%s.wav" % name)
 	return _cache[name]
 
+# Makes a noise. Hopefully the right one. Sometimes a gun sounds like a door; we are working on it.
 func play(name: String, volume := 0.0, pitch := 1.0) -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = stream(name)

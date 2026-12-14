@@ -705,6 +705,18 @@ func foley_and_body() -> void:
 	check("tracer and muzzle shaders load", load("res://shaders/tracer.gdshader") is Shader and load("res://shaders/muzzle.gdshader") is Shader)
 	check("muzzle tips known for every gun", Defs.WEAPONS.keys().all(func(k): return Player.MUZZLE_TIP.has(k)))
 	check("intro sounds exist", ["intro_lamp", "intro_buzz", "intro_hit"].all(func(n): return ResourceLoader.exists("res://sounds/%s.wav" % n)))
+	var bw: Dictionary = p.slots[p.slot]
+	p.give_weapon("ssg")
+	var ssg: Dictionary = p.slots[p.slot]
+	ssg.mag = 2
+	p._cool = 0.0
+	p.fire()
+	check("super shotgun fires both barrels at once", ssg.mag == 0)
+	ssg.mag = 1
+	p._cool = 0.0
+	p.fire()
+	check("super shotgun with one shell fires one", ssg.mag == 0)
+	check("aim down sights state exists", p._ads >= 0.0 and Player.ADS_POS.has("hk433"))
 	check("controller bindings", InputMap.action_get_events("fire").any(func(e): return e is InputEventJoypadMotion)
 		and InputMap.action_get_events("reload").any(func(e): return e is InputEventJoypadButton))
 	check("tung tung tung sahur exists", z.tung and z.find_children("*", "BoneAttachment3D", true, false).size() >= 2)
@@ -797,4 +809,14 @@ func _shots() -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		get_viewport().get_texture().get_image().save_png(out.path_join("8_muzzle_%s.png" % wid))
+	for wid in ["pistol", "smg", "hk433", "shotgun", "ssg", "arc"]:
+		p.give_weapon(wid)
+		p._cool = 0.0
+		await wait(0.5)
+		Input.action_press("aim")
+		game.running = true
+		await wait(0.7)
+		game.running = false
+		get_viewport().get_texture().get_image().save_png(out.path_join("9_ads_%s.png" % wid))
+		Input.action_release("aim")
 	get_tree().quit()

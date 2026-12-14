@@ -39,6 +39,7 @@ func _ready() -> void:
 	_panel.visible = false
 	_print("[color=orange]DEAD SHIFT console[/color]  type [b]help[/b]")
 
+# Backtick: the key nobody else wanted.
 func toggle() -> void:
 	set_open(not is_open)
 
@@ -87,6 +88,7 @@ func _submit(text: String) -> void:
 	_print("[color=gray]> " + text + "[/color]")
 	_print(run(text))
 
+# Where cheating lives. We call it testing. It is testing.
 ## Runs one command and returns what to print. Also used by the self-test.
 func run(text: String) -> String:
 	var parts := text.strip_edges().split(" ", false)

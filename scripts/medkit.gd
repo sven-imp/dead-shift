@@ -33,6 +33,7 @@ func build() -> void:
 func stocked() -> bool:
 	return _wait <= 0.0
 
+# Heals you. Does not heal your pride.
 func _process(delta: float) -> void:
 	if _wait > 0.0:
 		_wait -= delta

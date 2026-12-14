@@ -63,6 +63,7 @@ and in the pause menu.
 | WASD / Shift / Space | move / sprint / jump |
 | Ctrl or C (hold) | crouch |
 | ` (backtick) | developer console (`help` lists commands: god, give, points, round, spawn...) |
+| Right mouse (hold) | aim down the sights: tighter spread, zoom, slower sway (LT on a pad) |
 | G | throw a frag grenade (start with 2, refilled by max ammo and the ammo station) |
 | T | inspect your weapon (any gun; firing or reloading cancels it) |
 | Left click / R | shoot / reload |
@@ -116,3 +117,8 @@ This **overwrites** `blender/` and `models/`, so if you edit a .blend by hand,
 export it to `models/` as glTF (animation mode: NLA tracks) and do not rerun the script.
 
 Self-test: `godot --headless --fixed-fps 60 --path . -- --bot`
+
+## Godot logo in the intro
+
+The engine card shows the official Godot logo when `textures/godot_logo.svg` (or `.png`) exists. The logo is
+CC BY 4.0, by Andrea Calabro: get it from https://godotengine.org/press/ and drop it in that folder.

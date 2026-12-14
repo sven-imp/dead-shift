@@ -82,6 +82,7 @@ func _ready() -> void:
 		_goal = barrier.outside_point()
 	_play_move()
 
+# Tung tung tung tung tung tung tung tung tung Sahur. This function is a joke and also a threat.
 ## Tung tung tung sahur: the infected as a plank of wood with a bat.
 func _make_tung() -> void:
 	var wood := StandardMaterial3D.new()
@@ -184,6 +185,7 @@ func _face(dir: Vector3, delta: float) -> void:
 	if Vector2(dir.x, dir.z).length() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), minf(1.0, delta * 9.0))
 
+# The zombie brain: walk toward the player, repeat. It has never needed a second step.
 func _physics_process(delta: float) -> void:
 	if _burn > 0.0 and not dead:
 		_burn -= delta
@@ -340,6 +342,7 @@ func ignite() -> void:
 		_flames = Fire.flames(self, 1.0)
 		_flames.position.y = 0.9 if kind != "mite" else 0.15
 
+# Ouch, but for them. Headshots hurt extra because science.
 ## source: "bullet", "melee", "tether", "saw", "fire", "blast", "arc", "nuke"
 func damage(amount: float, source: String, headshot: bool, direction: Vector3) -> void:
 	if dead:

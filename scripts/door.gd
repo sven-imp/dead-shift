@@ -41,6 +41,7 @@ func focus_point() -> Vector3:
 func prompt(_player) -> String:
 	return "" if opened else "Press E to clear the %s  [%d]" % [what, cost]
 
+# Pay for a door. Capitalism survived the apocalypse. Unfortunately.
 func use(player) -> void:
 	if opened or not player.spend(cost):
 		return

@@ -33,6 +33,7 @@ func _mat(tex: String, color: Color, billboard: bool, additive := false, lit := 
 		_mats[key] = m
 	return _mats[key]
 
+# Confetti, but sadder and with more blood.
 ## One-shot particle burst. opts: dir, spread, speed [min,max], gravity, size, grow, colors, damping, radius
 func burst(pos: Vector3, mat: Material, amount: int, life: float, opts: Dictionary) -> CPUParticles3D:
 	var p := CPUParticles3D.new()

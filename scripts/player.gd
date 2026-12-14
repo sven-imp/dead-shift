@@ -67,6 +67,8 @@ const MUZZLE_SHADER := preload("res://shaders/muzzle.gdshader")
 # barrel tips in each gun model's own space (measured from the meshes), ahead of the holder
 const MUZZLE_TIP := {"pistol": Vector3(0, 0.037, -0.205), "smg": Vector3(0, 0.02, -0.432), "hk433": Vector3(0, 0.018, -0.534),
 	"shotgun": Vector3(0, 0.045, -0.674), "ssg": Vector3(0, 0.043, -0.646), "arc": Vector3(0, 0.031, -0.467)}
+# how far below the camera the gun sits when its sights line up with the eye (metres)
+const ADS_POS := {"pistol": 0.066, "smg": 0.060, "hk433": 0.064, "shotgun": 0.070, "ssg": 0.068, "arc": 0.062}
 const MUZZLE_SIZE := {"pistol": 0.17, "smg": 0.22, "hk433": 0.25, "shotgun": 0.38, "ssg": 0.52, "arc": 0.34}
 var _hum: AudioStreamPlayer
 var _invuln := 0.0
@@ -75,6 +77,8 @@ var _cues: Array = []      # [seconds left, sound]
 var _eject_in := -1.0      # shotgun shell waiting for the pump
 var body: PlayerBody
 var crouching := false
+var _ads := 0.0          # 0 hip, 1 aimed down the sights
+const ADS_POS_Z := -0.2
 var grenades := 2
 var _grenade_cool := 0.0
 const MAX_GRENADES := 4
@@ -82,6 +86,7 @@ var _eye := EYE
 var _shape: CollisionShape3D
 var _cap: CapsuleShape3D
 
+# Assembles the player. No assembly required, which is a lie: there are 700 lines of it.
 func _ready() -> void:
 	collision_layer = Defs.L_PLAYER
 	collision_mask = Defs.L_WORLD | Defs.L_ZOMBIE | Defs.L_PROP | Defs.L_BLOCKER
@@ -204,6 +209,7 @@ func _idle_name() -> String:
 		return "idle_empty"
 	return "idle"
 
+# Pulls the pin with enthusiasm and no regard for the lever. Lever is fine. Lever is aware.
 ## Lob a frag grenade (G): arcs ahead, bounces, goes off after three seconds.
 func throw_grenade() -> bool:
 	if grenades <= 0 or down or _grenade_cool > 0.0 or held:
@@ -218,6 +224,7 @@ func throw_grenade() -> bool:
 	pitch = clampf(pitch + 0.02, -1.5, 1.5)
 	return true
 
+# Admire your gun for a few seconds. The zombies will wait. They are very polite about it.
 ## Look the weapon over (T). Firing, reloading or switching cuts it short.
 func inspect() -> void:
 	if mode != "gun" or _melee > 0 or _reloading > 0 or _cool > 0 or not _anim.has_animation("inspect"):
@@ -389,6 +396,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		flashlight.visible = not flashlight.visible
 		Sfx.play("empty", -6.0, 1.4)
 
+# Hold C to become 40 percent shorter and 100 percent less brave.
 ## Hold to crouch: a shorter body (fits under things, slower). Standing up needs headroom.
 func _crouch(delta: float) -> void:
 	_grenade_cool -= delta
@@ -465,10 +473,16 @@ func _physics_process(delta: float) -> void:
 	else:
 		_was_air = 0.0
 	_land = lerpf(_land, 0.0, minf(1.0, delta * 6.0))
-	var weight := 1.0 if _melee <= 0 else 0.5
-	_holder.rotation = _pose + Vector3(-_sway.y * 0.35, -_sway.x * 0.45, _sway.x * 0.2 - _strafe * 0.006) * weight
-	_holder.position = Vector3(0.11 + cos(_bob) * 0.006 + _sway.x * 0.012 - _strafe * 0.0015,
+	var want_ads := mode == "gun" and Input.is_action_pressed("aim") and _reloading <= 0 and _melee <= 0 and not down \
+			and not sprinting and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not _anim.current_animation.begins_with("inspect")
+	_ads = lerpf(_ads, 1.0 if want_ads else 0.0, minf(1.0, delta * 11.0))
+	camera.fov = lerpf(GameMenu.fov, GameMenu.fov * 0.8, _ads)
+	var weight := (1.0 if _melee <= 0 else 0.5) * (1.0 - 0.8 * _ads)
+	_holder.rotation = _pose * (1.0 - _ads) + Vector3(-_sway.y * 0.35, -_sway.x * 0.45, _sway.x * 0.2 - _strafe * 0.006) * weight
+	var hip := Vector3(0.11 + cos(_bob) * 0.006 + _sway.x * 0.012 - _strafe * 0.0015,
 		-0.108 - absf(sin(_bob)) * 0.008 - _land * 0.07 + _sway.y * 0.01, -0.27 + _land * 0.04)
+	var sights := Vector3(0.0, -ADS_POS.get(slots[slot].id, 0.062) + hip.y * 0.0 - _land * 0.03, ADS_POS_Z + _land * 0.02)
+	_holder.position = hip.lerp(sights, _ads)
 
 	body.move(Basis(Vector3.UP, -yaw) * velocity, is_on_floor(), delta, crouching)
 	_timed_effects(delta)
@@ -508,6 +522,7 @@ func _weapons(delta: float, sprinting: bool) -> void:
 	elif w.mag == 0 and w.reserve > 0 and _cool <= 0:
 		reload()
 
+# The most dangerous 2 seconds in the game, and the only ones the zombies seem to know about.
 func reload() -> void:
 	if mode != "gun" or _reloading > 0 or _melee > 0:
 		return
@@ -574,6 +589,7 @@ func _reload_shells(delta: float, w: Dictionary) -> void:
 		_reloading = 0.0
 		_play("idle")
 
+# Pew. If you are reading this in the middle of a firefight, please look up.
 func fire() -> void:
 	var w: Dictionary = slots[slot]
 	if w.mag <= 0:
@@ -581,7 +597,8 @@ func fire() -> void:
 		Sfx.play("empty")
 		return
 	var d: Dictionary = Defs.WEAPONS[w.id]
-	w.mag -= 1
+	var barrels := mini(2, w.mag) if w.id == "ssg" else 1      # the Super Shotgun lets both barrels go at once
+	w.mag -= barrels
 	_cool = d.delay
 	var clip := "fire_last" if w.mag == 0 and _anim.has_animation("fire_last") else "fire"
 	_anim.clear_queue()
@@ -590,12 +607,12 @@ func fire() -> void:
 		_eject_in = SHELL_EJECT_DELAY
 	elif EJECT_PORTS.has(w.id):
 		_eject(w.id, "pistol" if w.id == "pistol" else "rifle")
-	Sfx.play(d.sound, -3.0, randf_range(0.95, 1.05) * (0.85 if w.upgraded else 1.0))
+	Sfx.play(d.sound, -3.0 + 3.0 * (barrels - 1), randf_range(0.95, 1.05) * (0.85 if w.upgraded else 1.0) * (0.9 if barrels > 1 else 1.0))
 	if d.has("shells"):
 		_cues = [[0.31, "pump_back"], [0.55, "pump_forward"]]
 	_flash_t = 0.07
 	var mc: Color = Color(0.3, 1.0, 0.4) if w.id == "arc" else (Color(0.4, 0.7, 1.0) if w.upgraded else Color(1.0, 0.7, 0.35))
-	var msize: float = MUZZLE_SIZE.get(w.id, 0.2) * randf_range(0.85, 1.2)
+	var msize: float = MUZZLE_SIZE.get(w.id, 0.2) * randf_range(0.85, 1.2) * (1.0 + 0.3 * (barrels - 1))
 	_muzzle.scale = Vector3(msize, msize, 1.0)
 	_muzzle.position = _muzzle_point(w.id)
 	var mm: ShaderMaterial = _muzzle.material_override
@@ -603,14 +620,14 @@ func fire() -> void:
 	mm.set_shader_parameter("spin", randf() * TAU)
 	mm.set_shader_parameter("spikes", 4.0 if w.id == "pistol" else (8.0 if w.id in ["shotgun", "ssg"] else 6.0))
 	_flash.light_color = Color(0.3, 1.0, 0.4) if w.id == "arc" else (Color(0.4, 0.7, 1.0) if w.upgraded else Color(1.0, 0.7, 0.35))
-	pitch = clampf(pitch + (0.06 if w.id == "ssg" else (0.035 if w.id == "shotgun" else 0.008)), -1.5, 1.5)
+	pitch = clampf(pitch + ((0.06 * barrels) if w.id == "ssg" else (0.035 if w.id == "shotgun" else 0.008)), -1.5, 1.5)
 	var total_hit := false
 	var any_head := false
 	var any_kill := false
 	var hits := {}   # zombie -> [damage, headshot, dir]
-	for i in d.pellets:
+	for i in d.pellets * barrels:
 		var dir := -camera.global_transform.basis.z
-		var spread: float = d.spread * (1.0 + Vector2(velocity.x, velocity.z).length() * 0.12)
+		var spread: float = d.spread * (1.0 + Vector2(velocity.x, velocity.z).length() * 0.12) * (1.0 - 0.55 * _ads)
 		dir = (dir + camera.global_transform.basis.x * randfn(0, spread * 0.6) + camera.global_transform.basis.y * randfn(0, spread * 0.6)).normalized()
 		var r := raycast(camera.global_position, dir, 70.0)
 		var end: Vector3 = camera.global_position + dir * 70.0
@@ -653,8 +670,9 @@ func _eject(id: String, kind: String) -> void:
 ## which is drawn with its own field of view.
 ## Where the barrel ends, in camera space (the view model is drawn with its own FOV).
 func _muzzle_point(id: String) -> Vector3:
-	return view_point(Vector3(0.11, -0.108, -0.27) + MUZZLE_TIP.get(id, Vector3(0, 0.03, -0.4)) + Vector3(0, 0, -0.02))
+	return view_point(_holder.position + MUZZLE_TIP.get(id, Vector3(0, 0.03, -0.4)) + Vector3(0, 0, -0.02))
 
+# Fudges the maths so the gun looks right at any FOV. The gun is not actually that big. Do not tell the gun.
 func view_point(p: Vector3) -> Vector3:
 	var k := tan(deg_to_rad(camera.fov) * 0.5) / tan(deg_to_rad(PBR.VIEW_FOV) * 0.5)
 	return Vector3(p.x * k, p.y * k, p.z)
