@@ -156,7 +156,7 @@ func _build_card() -> void:
 ## The official Godot logo (CC BY 4.0, Andrea Calabro) is shown when its file is in the project.
 ## Drop it at textures/godot_logo.svg or textures/godot_logo.png.
 func _godot_logo() -> Control:
-	for path in ["res://textures/godot_logo.svg", "res://textures/godot_logo.png"]:
+	for path in ["res://textures/godot_logo.png", "res://textures/godot_logo.svg"]:
 		if ResourceLoader.exists(path):
 			var tex := load(path) as Texture2D
 			if tex:
