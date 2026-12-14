@@ -64,6 +64,9 @@ var _flash: OmniLight3D
 var _flash_t := 0.0
 var _muzzle: MeshInstance3D
 const MUZZLE_SHADER := preload("res://shaders/muzzle.gdshader")
+# barrel tips in each gun model's own space (measured from the meshes), ahead of the holder
+const MUZZLE_TIP := {"pistol": Vector3(0, 0.037, -0.205), "smg": Vector3(0, 0.02, -0.432), "hk433": Vector3(0, 0.018, -0.534),
+	"shotgun": Vector3(0, 0.045, -0.674), "ssg": Vector3(0, 0.043, -0.646), "arc": Vector3(0, 0.031, -0.467)}
 const MUZZLE_SIZE := {"pistol": 0.17, "smg": 0.22, "hk433": 0.25, "shotgun": 0.38, "ssg": 0.52, "arc": 0.34}
 var _hum: AudioStreamPlayer
 var _invuln := 0.0
@@ -594,7 +597,7 @@ func fire() -> void:
 	var mc: Color = Color(0.3, 1.0, 0.4) if w.id == "arc" else (Color(0.4, 0.7, 1.0) if w.upgraded else Color(1.0, 0.7, 0.35))
 	var msize: float = MUZZLE_SIZE.get(w.id, 0.2) * randf_range(0.85, 1.2)
 	_muzzle.scale = Vector3(msize, msize, 1.0)
-	_muzzle.position = view_point(Vector3(0.11, -0.09, -0.62))
+	_muzzle.position = _muzzle_point(w.id)
 	var mm: ShaderMaterial = _muzzle.material_override
 	mm.set_shader_parameter("color", Vector3(mc.r, mc.g, mc.b))
 	mm.set_shader_parameter("spin", randf() * TAU)
@@ -628,7 +631,7 @@ func fire() -> void:
 				game.spark(r.position)
 		game.shot_water(camera.global_position, end)
 		if i < 3:
-			var muzzle: Vector3 = camera.global_transform * view_point(Vector3(0.11, -0.09, -0.6))
+			var muzzle: Vector3 = camera.global_transform * _muzzle_point(w.id)
 			game.tracer(muzzle, end, _flash.light_color, 0.025 if w.id == "arc" else 0.006)
 		if w.id == "arc":
 			_arc_chain(end, hits, stat(w, "damage"))
@@ -648,6 +651,10 @@ func _eject(id: String, kind: String) -> void:
 
 ## Where in camera space the world has to put something so that it lines up with the view model,
 ## which is drawn with its own field of view.
+## Where the barrel ends, in camera space (the view model is drawn with its own FOV).
+func _muzzle_point(id: String) -> Vector3:
+	return view_point(Vector3(0.11, -0.108, -0.27) + MUZZLE_TIP.get(id, Vector3(0, 0.03, -0.4)) + Vector3(0, 0, -0.02))
+
 func view_point(p: Vector3) -> Vector3:
 	var k := tan(deg_to_rad(camera.fov) * 0.5) / tan(deg_to_rad(PBR.VIEW_FOV) * 0.5)
 	return Vector3(p.x * k, p.y * k, p.z)

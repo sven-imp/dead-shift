@@ -703,6 +703,7 @@ func foley_and_body() -> void:
 	p.max_ammo()
 	check("max ammo refills grenades", p.grenades == Player.MAX_GRENADES)
 	check("tracer and muzzle shaders load", load("res://shaders/tracer.gdshader") is Shader and load("res://shaders/muzzle.gdshader") is Shader)
+	check("muzzle tips known for every gun", Defs.WEAPONS.keys().all(func(k): return Player.MUZZLE_TIP.has(k)))
 	check("controller bindings", InputMap.action_get_events("fire").any(func(e): return e is InputEventJoypadMotion)
 		and InputMap.action_get_events("reload").any(func(e): return e is InputEventJoypadButton))
 	check("tung tung tung sahur exists", z.tung and z.find_children("*", "BoneAttachment3D", true, false).size() >= 2)
@@ -785,7 +786,7 @@ func _shots() -> void:
 	print("flashlight visible after toggle: ", p.flashlight.visible)
 	await snap("7_flash_on")
 	p.flashlight.visible = false
-	for wid in ["pistol", "hk433", "shotgun", "ssg", "arc"]:
+	for wid in ["pistol", "smg", "hk433", "shotgun", "ssg", "arc"]:
 		p.give_weapon(wid)
 		p._cool = 0.0
 		await wait(0.6)
