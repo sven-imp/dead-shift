@@ -5,7 +5,7 @@ starting point written from Godot's documentation, not a verified recipe. If you
 please fix this page and send a pull request with what actually worked (and what did not).
 
 ## Running from source (the easy route)
-1. Download the macOS build of **Godot 4.7 or newer** (standard, not .NET) from godotengine.org.
+1. Download the macOS build of **Godot 4.8 or newer** (standard, not .NET) from godotengine.org.
    It is a universal app for both Apple silicon and Intel.
 2. Open Godot, choose *Import*, and select this folder's `project.godot`.
 3. Press **F5**. The first import takes a few minutes.
