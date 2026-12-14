@@ -20,9 +20,14 @@ var _card: Control
 var _engine: Control
 var _fade: ColorRect
 var _done := false
+var _buzz: AudioStreamPlayer
+var _players: Array[AudioStreamPlayer] = []
+var _lit := false
 
 func _ready() -> void:
 	layer = 100
+	for n in ["intro_lamp", "intro_buzz", "intro_hit", "groan1", "zattack"]:
+		Sfx.stream(n)      # load now: loading at the cue would stall the tween and push the sound late
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	add_child(_rect(Color.BLACK))
@@ -153,7 +158,25 @@ func _label(text: String, size: int, color: Color) -> Label:
 	l.add_theme_color_override("font_color", color)
 	return l
 
+func _sound(name: String, volume := 0.0, pitch := 1.0) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.stream = Sfx.stream(name)
+	p.volume_db = volume
+	p.pitch_scale = pitch
+	add_child(p)
+	_players.append(p)
+	p.play()
+	return p
+
 func _light(on: float) -> void:
+	var lit := on > 0.0
+	if lit and not _lit:
+		_sound("intro_lamp")                    # relay clunk exactly as the bulb catches
+		if _buzz == null:
+			_buzz = _sound("intro_buzz")
+	_lit = lit
+	if _buzz:
+		_buzz.volume_db = 0.0 if lit else -80.0   # hum only while it is lit
 	_lamp.light_energy = 9.0 * on
 	_bulb.emission_energy_multiplier = 3.0 * on
 
@@ -161,25 +184,26 @@ func _run() -> void:
 	var t := create_tween()
 	t.tween_interval(0.5)
 	t.tween_callback(func():
-		_fade.color.a = 0.0
-		Sfx.play("intro_lamp"))
+		_fade.color.a = 0.0)
 	for flick in [[1.0, 0.07], [0.0, 0.16], [0.7, 0.05], [0.0, 0.3], [1.0, 0.0]]:
 		t.tween_callback(_light.bind(flick[0]))
 		t.tween_interval(flick[1])
 	t.tween_property(_camera, "position", Vector3(0.12, 1.5, 2.7), 2.4).set_trans(Tween.TRANS_SINE)
-	t.tween_callback(Sfx.play.bind("groan1", -2.0, 0.7))
+	t.tween_callback(_sound.bind("groan1", -2.0, 0.7))
 	t.tween_property(_figure, "rotation:y", 0.0, 0.9).set_trans(Tween.TRANS_SINE)
 	t.tween_interval(0.5)
 	t.tween_callback(func():
 		_anim.play("attack", 0.08, 1.2)
-		Sfx.play("zattack", 2.0, 0.85))
+		_sound("zattack", 2.0, 0.85))
 	t.tween_property(_figure, "position:z", 1.7, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.tween_callback(func():
 		_view.visible = false
 		_fade.color.a = 0.0
 		_card.visible = true
 		_card.modulate.a = 1.0
-		Sfx.play("intro_hit"))
+		if _buzz:
+			_buzz.stop()
+		_sound("intro_hit"))
 	t.tween_interval(2.1)
 	t.tween_property(_fade, "color:a", 1.0, 0.5)
 	t.tween_callback(func():
@@ -199,6 +223,8 @@ func finish() -> void:
 	if _done:
 		return
 	_done = true
+	for p in _players:
+		p.stop()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	finished.emit()
 	queue_free()
