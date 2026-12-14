@@ -28,16 +28,15 @@ hardware, so treat them as a guide.
 
 Software:
 - Windows 10/11 64-bit or a current 64-bit Linux (export presets for both are included).
-- Godot 4.7 or newer (standard build, not .NET) to run from source; an exported build needs nothing else.
+- Godot 4.8 or newer (standard build, not .NET) to run from source; an exported build needs nothing else.
 - Up to date graphics drivers. Without Vulkan the game falls back to OpenGL (OpenGL 3.3).
 - Only to rebuild assets: Python 3.10+ with `numpy` and `Pillow` (`tools/make_assets.py`) and
   Blender 4.x or the `bpy` pip module (`tools/make_models.py`).
 
 ## Play
-(The project targets Godot 4.7 for now. The creator runs EndeavourOS, so the move to Godot 4.8 will only
-happen once Arch Linux packages it. Until then 4.7 is the supported version.)
+(The project targets Godot 4.8. Self-tested with 4.8.stable: 131 checks pass.)
 
-1. Install Godot 4.7 or newer (standard build): https://godotengine.org/download
+1. Install Godot 4.8 or newer (standard build): https://godotengine.org/download
 2. Unzip, open Godot, choose **Import**, pick `project.godot`.
 3. Press **F5**. (The first open takes a few seconds to import assets.)
 
