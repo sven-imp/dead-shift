@@ -29,6 +29,11 @@ var tung := false          # a wooden joke of an infected that drums as it comes
 var _beat := 0.0
 var _burn := 0.0
 var _flames: Node3D
+var aware := false          # has noticed the player (sight, sound or a bullet); until then it shambles
+var _alert := 0.0           # the beat it takes to stop and stare when it notices you
+var _inside_for := 0.0
+var _sep := Vector3.ZERO
+var _sep_t := 0.0
 
 func setup(p_game, p_kind: String, round_num: int, p_barrier: Barrier) -> void:
 	game = p_game
@@ -213,6 +218,33 @@ func _physics_process(delta: float) -> void:
 		"climb": _climb(delta)
 		"chase": _chase(delta)
 
+## Push away from zombies standing too close, so nobody ends up inside anybody else.
+func _separation(delta: float) -> Vector3:
+	_sep_t -= delta
+	if _sep_t <= 0.0:
+		_sep_t = 0.1
+		_sep = Vector3.ZERO
+		for o in game.alive():
+			if o == self or not is_instance_valid(o) or o.dead:
+				continue
+			var off: Vector3 = global_position - o.global_position
+			off.y = 0
+			var d := off.length()
+			if d < 0.85:
+				_sep += (off / maxf(d, 0.05) if d > 0.05 else Vector3(randf() - 0.5, 0, randf() - 0.5).normalized()) * (0.85 - d) / 0.85
+	return _sep
+
+## Notices the player by sight, by gunfire, or after a while inside: like a Half-Life 2 zombie, it
+## stops and stares for a moment first.
+func _notice(delta: float, dist: float) -> void:
+	_inside_for += delta
+	var heard: bool = (Time.get_ticks_msec() / 1000.0 - game.noise_at) < 4.0 and global_position.distance_to(game.noise_pos) < 48.0
+	var seen: bool = dist < 26.0 and game.level.clear_line(global_position, game.player.global_position)
+	if heard or seen or dist < 7.0 or _inside_for > 6.0:
+		aware = true
+		_alert = 0.45
+		Sfx.play_at("groan%d" % (randi() % 3), global_position + Vector3(0, 1, 0), 1.0, randf_range(0.8, 0.95) * (0.85 if kind == "brute" else 1.0))
+
 func _approach(delta: float) -> void:
 	var d := _goal - global_position
 	d.y = 0
@@ -221,7 +253,8 @@ func _approach(delta: float) -> void:
 		_timer = 0.9
 		return
 	_face(d, delta)
-	global_position += d.normalized() * minf(speed * delta, d.length())
+	var step := d.normalized() + _separation(delta) * 1.2
+	global_position += step.normalized() * minf(speed * delta, d.length())
 
 func _tear(delta: float) -> void:
 	_face(barrier.inward, delta)
@@ -232,6 +265,9 @@ func _tear(delta: float) -> void:
 		_anim.play("climb", 0.1, 1.1 / 1.15)
 		return
 	_timer -= delta
+	var sep := _separation(delta)
+	if sep != Vector3.ZERO:
+		global_position += Vector3(sep.x, 0, sep.z).limit_length(1.0) * 0.8 * delta     # shuffle along the window
 	if _anim.current_animation != "attack":
 		_anim.play("attack", 0.15, 0.7)
 	# swipe at a player standing too close to the window
@@ -275,9 +311,21 @@ func _chase(delta: float) -> void:
 	var to: Vector3 = player.global_position - global_position
 	to.y = 0
 	var reach := 1.9 if kind == "brute" else 1.4
-	_try_attack(delta, reach)
 	var dir := to.normalized()
 	var dist := to.length()
+	if not aware and kind != "mite":
+		_notice(delta, dist)
+		if not aware:
+			_unaware(delta)
+			return
+	if _alert > 0.0:
+		_alert -= delta
+		_face(to, delta)
+		velocity = Vector3(0, velocity.y, 0)
+		if _anim.current_animation != "idle" and _anim.has_animation("idle"):
+			_anim.play("idle", 0.15)
+		return
+	_try_attack(delta, reach)
 	_repath -= delta
 	if _repath <= 0:
 		_repath = randf_range(0.25, 0.45)
@@ -297,6 +345,7 @@ func _chase(delta: float) -> void:
 		move = 0.0
 	if _swing >= 0.0:
 		move *= 0.35
+	dir = (dir + _separation(delta) * 0.8).normalized()
 	_face(dir if move > 0 else to, delta)
 	velocity.x = dir.x * move
 	velocity.z = dir.z * move
@@ -320,6 +369,23 @@ func _chase(delta: float) -> void:
 			_play_move()
 	elif _swing < 0.0 and not _anim.is_playing():
 		_play_move()
+
+## Not noticed anyone yet: stand and sway, or shuffle toward a noise.
+func _unaware(delta: float) -> void:
+	var heard: bool = (Time.get_ticks_msec() / 1000.0 - game.noise_at) < 12.0
+	var to: Vector3 = (game.noise_pos - global_position) if heard else Vector3.ZERO
+	to.y = 0
+	var move := 0.0
+	if to.length() > 2.5:
+		move = speed * 0.5
+		_face(to, delta)
+	velocity.x = to.normalized().x * move
+	velocity.z = to.normalized().z * move
+	velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
+	move_and_slide()
+	var want := "walk" if move > 0 else "idle"
+	if _anim.has_animation(want) and _anim.current_animation != want:
+		_anim.play(want, 0.2, 0.6 if move > 0 else 1.0)
 
 ## How hard the corpse is thrown, in metres per second.
 func _push(source: String, headshot: bool, direction: Vector3) -> Vector3:
@@ -352,6 +418,7 @@ func damage(amount: float, source: String, headshot: bool, direction: Vector3) -
 	if game.instakill > 0 and source != "nuke":
 		amount = health + 1
 	health -= amount
+	aware = true
 	if health <= 0:
 		_die(source, headshot, direction)
 	elif source in ["bullet", "arc"]:

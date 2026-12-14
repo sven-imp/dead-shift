@@ -14,6 +14,7 @@ static var fullscreen := false
 const SETTINGS := "user://settings.cfg"
 
 static func load_settings() -> void:
+	HUD.quality = HUD.auto_quality()
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS) != OK:
 		return
@@ -21,7 +22,7 @@ static func load_settings() -> void:
 	sensitivity = clampf(float(cfg.get_value("options", "sensitivity", sensitivity)), 0.5, 5.0)
 	fov = clampf(float(cfg.get_value("options", "fov", fov)), 55.0, 100.0)
 	fullscreen = bool(cfg.get_value("options", "fullscreen", fullscreen))
-	HUD.high_quality = bool(cfg.get_value("options", "high_quality", HUD.high_quality))
+	HUD.quality = clampi(int(cfg.get_value("options", "quality", HUD.quality)), 0, 2)
 
 static func save_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -29,7 +30,7 @@ static func save_settings() -> void:
 	cfg.set_value("options", "sensitivity", sensitivity)
 	cfg.set_value("options", "fov", fov)
 	cfg.set_value("options", "fullscreen", fullscreen)
-	cfg.set_value("options", "high_quality", HUD.high_quality)
+	cfg.set_value("options", "quality", HUD.quality)
 	cfg.save(SETTINGS)
 
 static func apply_fullscreen() -> void:
@@ -245,16 +246,20 @@ func show_options() -> void:
 		volume = x
 		AudioServer.set_bus_volume_db(0, linear_to_db(x))
 		save_settings())
-	var quality := CheckButton.new()
-	quality.text = "High quality graphics"
+	var qrow := HBoxContainer.new()
+	var qlabel := _label("Graphics quality", 22, Color(0.9, 0.88, 0.84))
+	qrow.add_child(qlabel)
+	var quality := OptionButton.new()
 	quality.add_theme_font_size_override("font_size", 22)
-	quality.button_pressed = HUD.high_quality
-	quality.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	quality.toggled.connect(func(on: bool):
-		HUD.high_quality = on
-		game.level.apply_quality(on)
+	for n in HUD.QUALITY_NAMES:
+		quality.add_item(n)
+	quality.selected = HUD.quality
+	quality.item_selected.connect(func(i: int):
+		HUD.quality = i
+		game.level.apply_quality(i)
 		save_settings())
-	_window_body.add_child(quality)
+	qrow.add_child(quality)
+	_window_body.add_child(qrow)
 	var full := CheckButton.new()
 	full.text = "Full screen (F11)"
 	full.add_theme_font_size_override("font_size", 22)

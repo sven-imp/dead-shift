@@ -717,6 +717,35 @@ func foley_and_body() -> void:
 	p.fire()
 	check("super shotgun with one shell fires one", ssg.mag == 0)
 	check("aim down sights state exists", p._ads >= 0.0 and Player.ADS_POS.has("hk433"))
+	game.level.apply_quality(0)
+	var low_ok: bool = not game.level.env.ssao_enabled and not game.level.sun.shadow_enabled
+	game.level.apply_quality(2)
+	var high_ok: bool = game.level.env.glow_enabled and game.level.sun.shadow_enabled
+	game.level.apply_quality(HUD.quality)
+	check("graphics quality levels apply", low_ok and high_ok and HUD.auto_quality() in [0, 1])
+	var win: Barrier = game.level.windows[0]
+	var spawned: Array = []
+	for i in 8:
+		spawned.append(game.spawn("infected", win))
+	var min_gap := 99.0
+	for a in spawned:
+		for b in spawned:
+			if a != b:
+				min_gap = minf(min_gap, a.position.distance_to(b.position))
+	check("zombies spawn apart, not inside each other (gap %.2f)" % min_gap, min_gap > 0.9)
+	for z2 in spawned:
+		z2.queue_free()
+	var cz: Zombie = Zombie.new()
+	cz.setup(game, "infected", 1, win)
+	game.world.add_child(cz)
+	cz.global_position = Vector3(90, 0, 90)
+	game.noise_at = -100.0
+	cz._notice(0.1, 120.0)
+	check("zombie far from you and hearing nothing stays unaware", not cz.aware)
+	game.noise(Vector3(90, 0, 90))
+	cz._notice(0.1, 120.0)
+	check("zombie that hears gunfire becomes aware", cz.aware and cz._alert > 0.0)
+	cz.queue_free()
 	check("controller bindings", InputMap.action_get_events("fire").any(func(e): return e is InputEventJoypadMotion)
 		and InputMap.action_get_events("reload").any(func(e): return e is InputEventJoypadButton))
 	check("tung tung tung sahur exists", z.tung and z.find_children("*", "BoneAttachment3D", true, false).size() >= 2)

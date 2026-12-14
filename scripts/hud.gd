@@ -4,7 +4,18 @@ extends CanvasLayer
 var game
 var _root: Control
 var _post: ShaderMaterial
-static var high_quality := true
+static var quality := 1      # 0 low, 1 medium, 2 high
+const QUALITY_NAMES := ["Low", "Medium", "High"]
+
+## First launch: integrated graphics, software rendering and the OpenGL fallback start on Low,
+## a real GPU starts on Medium. High (volumetric fog, SSIL, reflections, MSAA) is opt-in.
+static func auto_quality() -> int:
+	if RenderingServer.get_current_rendering_method() != "forward_plus":
+		return 0
+	var kind := RenderingServer.get_video_adapter_type()
+	if kind == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU:
+		return 1
+	return 0
 var _points: Label
 var _round: Label
 var _ammo: Label
