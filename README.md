@@ -120,5 +120,5 @@ Self-test: `godot --headless --fixed-fps 60 --path . -- --bot`
 
 ## Godot logo in the intro
 
-The engine card shows the official Godot logo when `textures/godot_logo.svg` (or `.png`) exists. The logo is
-CC BY 4.0, by Andrea Calabro: get it from https://godotengine.org/press/ and drop it in that folder.
+The engine card shows the Godot logo from `textures/godot_logo.png` (the Godot icon, CC BY 4.0, by Andrea Calabro,
+https://godotengine.org/press/). Replace the file with `textures/godot_logo.svg` or another png to change it.
