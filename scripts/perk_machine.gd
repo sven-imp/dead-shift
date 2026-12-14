@@ -30,6 +30,7 @@ func prompt(player) -> String:
 		return "%s - needs power (generator in the Workshop)" % d.name
 	return "Press E for %s: %s  [%d]" % [d.name, d.desc, d.cost]
 
+# Insert points, receive superpowers. The vending machine of dreams.
 func use(player) -> void:
 	var d: Dictionary = Defs.PERKS[perk]
 	if player.perks.has(perk):

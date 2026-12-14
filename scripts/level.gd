@@ -16,6 +16,7 @@ var waters: Array = []
 var _walls := {}
 var _mats := {}
 
+# Constructs the entire level out of boxes. Boxes are very underrated.
 func build() -> void:
 	_setup_astar()
 	_environment()

@@ -16,6 +16,7 @@ const BONES := {
 var simulator: PhysicalBoneSimulator3D
 var bodies: Array = []
 
+# Turns a zombie into a bag of bones with opinions about gravity.
 func start(_owner: Node, model: Node3D, velocity: Vector3, hit_bone: String, cut := false) -> void:
 	var skeleton: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	if skeleton.find_bone("head") < 0:

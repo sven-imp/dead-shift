@@ -26,6 +26,7 @@ var _spawn_t := 0.0
 var _break_t := 0.0
 var _drops := 0
 
+# Welcome to the shift. Please keep your arms and legs inside the building.
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	randomize()
@@ -101,6 +102,7 @@ func _input_map() -> void:
 		InputMap.action_add_event(pair[0], e)
 	_gamepad_map()
 
+# Maps a controller. Yes, the Share button throws grenades. Yes, it is a good use of the Share button.
 ## Controller: sticks move and look, triggers shoot and aim, face buttons act.
 func _gamepad_map() -> void:
 	var sticks := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "forward": [JOY_AXIS_LEFT_Y, -1.0],
@@ -377,6 +379,7 @@ func blood(pos: Vector3, big: bool, direction := Vector3.ZERO) -> void:
 func spark(pos: Vector3) -> void:
 	_burst(pos, Color(1.0, 0.75, 0.35), 5, 2.5, 0.025, 0.25, true)
 
+# A glowing line that exists purely so you can feel better about your aim.
 func tracer(from: Vector3, to: Vector3, color: Color, width: float) -> void:
 	var length := from.distance_to(to)
 	if length < 0.8:

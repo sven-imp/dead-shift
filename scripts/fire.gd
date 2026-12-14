@@ -59,6 +59,7 @@ static func _emitter(mat: Material, amount: int, life: float, size: float, scale
 	p.color_ramp = ramp
 	return p
 
+# Sets something on fire. It was already having a bad day.
 func start(p_game, pos: Vector3) -> void:
 	game = p_game
 	position = pos

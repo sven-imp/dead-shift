@@ -11,6 +11,7 @@ var boards: Array = []
 var count := MAX_BOARDS
 var _cool := 0.0
 
+# A flimsy pile of boards between you and certain doom. Please do not look at the nails.
 func setup(p_game, p_level, p_center: Vector3, p_inward: Vector3, p_zone: String) -> void:
 	game = p_game
 	level = p_level

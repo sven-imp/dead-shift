@@ -15,6 +15,7 @@ func prompt(player) -> String:
 		return "Your ammo is full"
 	return "Press E to resupply ammo  [%d]" % COST
 
+# Free-ish bullets. The vending machine of freedom.
 func use(player) -> void:
 	if player.reserves_full():
 		Sfx.play("deny")
