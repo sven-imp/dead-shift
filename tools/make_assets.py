@@ -228,9 +228,11 @@ def icon():
 
 def intro_sounds():
     """Relay clunk with a mains buzz for the lamp, and the studio card hit."""
-    buzz = (sine(100, 1.4) + sine(200, 1.4) * .5 + sine(300, 1.4) * .25) * env(1.4, .05, 1.5) * .25
-    clunk = seq(click(260, .09), sil(1.31))
-    wav("intro_lamp", clunk + buzz, .6)
+    # clunk: the relay on its own, played at every flicker; the buzz is a separate loop-length sound
+    # that the intro gates by the lamp, so nothing hums while the bulb is dark
+    clunk = click(260, .09)
+    wav("intro_lamp", clunk, .6)
+    wav("intro_buzz", (sine(100, 4.0) + sine(200, 4.0) * .5 + sine(300, 4.0) * .25) * env(4.0, .01, .4) * .25, .35)
     d = 2.4
     boom = sine(np.linspace(75, 38, int(SR * d)), d) * env(d, .002, 2)
     ring = (sine(220, d) + sine(329.6, d) * .6 + sine(607, d) * .3) * env(d, .004, 3)

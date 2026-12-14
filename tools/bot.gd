@@ -704,6 +704,7 @@ func foley_and_body() -> void:
 	check("max ammo refills grenades", p.grenades == Player.MAX_GRENADES)
 	check("tracer and muzzle shaders load", load("res://shaders/tracer.gdshader") is Shader and load("res://shaders/muzzle.gdshader") is Shader)
 	check("muzzle tips known for every gun", Defs.WEAPONS.keys().all(func(k): return Player.MUZZLE_TIP.has(k)))
+	check("intro sounds exist", ["intro_lamp", "intro_buzz", "intro_hit"].all(func(n): return ResourceLoader.exists("res://sounds/%s.wav" % n)))
 	check("controller bindings", InputMap.action_get_events("fire").any(func(e): return e is InputEventJoypadMotion)
 		and InputMap.action_get_events("reload").any(func(e): return e is InputEventJoypadButton))
 	check("tung tung tung sahur exists", z.tung and z.find_children("*", "BoneAttachment3D", true, false).size() >= 2)
