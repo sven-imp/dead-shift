@@ -18,6 +18,7 @@ var _figure: Node3D
 var _view: SubViewportContainer
 var _card: Control
 var _engine: Control
+var _legal: Control
 var _fade: ColorRect
 var _done := false
 var _buzz: AudioStreamPlayer
@@ -33,6 +34,7 @@ func _ready() -> void:
 	add_child(_rect(Color.BLACK))
 	_build_scene()
 	_build_card()
+	_build_legal()
 	_fade = _rect(Color.BLACK)
 	add_child(_fade)
 	_run()
@@ -135,6 +137,9 @@ func _build_card() -> void:
 	style.content_margin_top = 10
 	style.content_margin_bottom = 10
 	plate.add_theme_stylebox_override("panel", style)
+	var pfp := _creator_pfp()
+	if pfp:
+		box.add_child(pfp)
 	box.add_child(plate)
 	plate.add_child(_label(STUDIO, 110, Color(0.05, 0.04, 0.03)))
 	box.add_child(_label("P R E S E N T S", 28, Color(0.75, 0.72, 0.68)))
@@ -167,6 +172,46 @@ func _godot_logo() -> Control:
 				r.custom_minimum_size = Vector2(0, 220)
 				return r
 	return null
+
+## The creator's profile picture, cropped to a circle, above the studio plate. Put it at textures/creator.png.
+func _creator_pfp() -> Control:
+	if not ResourceLoader.exists("res://textures/creator.png"):
+		return null
+	var tex := load("res://textures/creator.png") as Texture2D
+	if tex == null:
+		return null
+	var r := TextureRect.new()
+	r.texture = tex
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	r.custom_minimum_size = Vector2(230, 230)
+	r.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var sh := Shader.new()
+	sh.code = "shader_type canvas_item;\nvoid fragment(){ vec4 c = texture(TEXTURE, UV); float d = length(UV - vec2(0.5)); c.a *= 1.0 - smoothstep(0.485, 0.5, d); COLOR = c; }"
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	r.material = m
+	return r
+
+func _build_legal() -> void:
+	_legal = CenterContainer.new()
+	_legal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_legal.visible = false
+	add_child(_legal)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	_legal.add_child(col)
+	var grey := Color(0.75, 0.72, 0.68)
+	var white := Color(0.95, 0.95, 0.92)
+	col.add_child(_label("A I   D I S C L O S U R E", 26, ORANGE))
+	col.add_child(_label("The code, models, animations and sounds of this game were made by an AI,", 30, white))
+	col.add_child(_label("Claude (Anthropic), directed by %s." % STUDIO, 30, white))
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 30)
+	col.add_child(gap)
+	col.add_child(_label("L I C E N S E", 26, ORANGE))
+	col.add_child(_label("DEAD SHIFT is free software under the GNU General Public License, version 2.", 30, white))
+	col.add_child(_label("The Godot logo is CC BY 4.0, by Andrea Calabro. Source: github.com/sven-imp/dead-shift", 24, grey))
 
 func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
@@ -230,6 +275,12 @@ func _run() -> void:
 		_engine.visible = true)
 	t.tween_property(_fade, "color:a", 0.0, 0.4)
 	t.tween_interval(1.6)
+	t.tween_property(_fade, "color:a", 1.0, 0.5)
+	t.tween_callback(func():
+		_engine.visible = false
+		_legal.visible = true)
+	t.tween_property(_fade, "color:a", 0.0, 0.4)
+	t.tween_interval(4.2)
 	t.tween_property(_fade, "color:a", 1.0, 0.5)
 	t.tween_callback(finish)
 

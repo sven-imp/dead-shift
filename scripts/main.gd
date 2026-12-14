@@ -51,7 +51,7 @@ func _ready() -> void:
 	hud = HUD.new()
 	hud.game = self
 	add_child(hud)
-	level.apply_quality(HUD.high_quality)
+	level.apply_quality(HUD.quality)
 	console = DevConsole.new()
 	console.game = self
 	add_child(console)
@@ -248,9 +248,31 @@ func spawn(kind: String, window: Barrier = null) -> Zombie:
 		window = choices.slice(0, 4).pick_random()
 	var z := Zombie.new()
 	z.setup(self, kind, round_num, window)
-	z.position = window.spawn_point()
+	z.position = _free_spawn(window)
 	world.add_child(z)
 	return z
+
+## A spot at the window that no other zombie is standing in: tries a few, then backs further out.
+func _free_spawn(window: Barrier) -> Vector3:
+	var others := alive()
+	var pos := window.spawn_point()
+	for attempt in 40:
+		pos = window.spawn_point() - window.inward * (attempt * 0.25)
+		var clear := true
+		for o in others:
+			if is_instance_valid(o) and not o.dead and o.global_position.distance_squared_to(pos) < 1.3:
+				clear = false
+				break
+		if clear:
+			break
+	return pos
+
+## Gunfire and blasts: zombies that have not noticed you yet turn toward the sound.
+var noise_pos := Vector3.ZERO
+var noise_at := -100.0
+func noise(pos: Vector3) -> void:
+	noise_pos = pos
+	noise_at = Time.get_ticks_msec() / 1000.0
 
 func zombie_died(z: Zombie, source: String, headshot: bool) -> void:
 	kills += 1
@@ -303,6 +325,7 @@ func collect(kind: String) -> void:
 
 # ------------------------------------------------------------------ effects
 func explosion(pos: Vector3, radius: float, dmg: float, hurts_player := true) -> void:
+	noise(pos)
 	Sfx.play_at("explode", pos, 8.0)
 	for z in alive():
 		var d: float = (z.global_position + Vector3(0, 0.8, 0)).distance_to(pos)

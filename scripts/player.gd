@@ -596,6 +596,7 @@ func fire() -> void:
 		_cool = 0.25
 		Sfx.play("empty")
 		return
+	game.noise(global_position)
 	var d: Dictionary = Defs.WEAPONS[w.id]
 	var barrels := mini(2, w.mag) if w.id == "ssg" else 1      # the Super Shotgun lets both barrels go at once
 	w.mag -= barrels

@@ -44,10 +44,10 @@ Software:
 PBR materials (normal and roughness maps) and custom shaders: rain puddles,
 flowing water, pulsing parasite growths, plasma, burn-away deaths, a cloudy sky and a screen
 post-process. The field of view (55-100) is a slider in Options; the weapon keeps its own. Uses the Forward+ renderer, with an automatic OpenGL fallback.
-If it runs slowly, turn off **High quality graphics** in the pause menu.
+Graphics quality (Low, Medium, High) is an option in the pause menu. The first launch picks Low on integrated graphics or the OpenGL fallback and Medium on a discrete GPU. Low renders at 75% scale without shadows or screen effects; Medium adds SSAO, shadows and FXAA; High adds volumetric fog, SSIL, reflections and MSAA.
 
 ## Intro
-A short cinematic plays at launch; any key or click skips it. The studio name on
+A short cinematic plays at launch; any key or click skips it. After the engine card, a notice card gives the AI disclosure and the licence (GPL v2). Put the creator's profile picture at `textures/creator.png` and it is shown above the studio plate. The studio name on
 the studio card is `STUDIO` in `scripts/intro.gd`; a second card names the engine (Godot).
 
 ## Menu

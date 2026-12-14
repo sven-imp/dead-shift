@@ -199,18 +199,30 @@ func _environment() -> void:
 	sun.light_volumetric_fog_energy = 0.4
 	add_child(sun)
 
-## Turns the expensive effects on or off (menu toggle for slower PCs).
-func apply_quality(high: bool) -> void:
-	# these effects only exist in the Forward+ renderer (older GPUs fall back to OpenGL)
-	var fancy := high and RenderingServer.get_current_rendering_method() == "forward_plus"
-	env.ssao_enabled = fancy
-	env.ssil_enabled = fancy
-	env.ssr_enabled = fancy
-	env.volumetric_fog_enabled = fancy
+## Graphics quality: 0 low, 1 medium, 2 high. Cheapest first: low drops screen effects, shadows
+## and renders at 75% scale; medium adds SSAO, shadows and FXAA; high adds the rest.
+func apply_quality(q: int) -> void:
+	# SSAO / SSIL / SSR / volumetric fog only exist in the Forward+ renderer (the OpenGL fallback has none)
+	var fwd := RenderingServer.get_current_rendering_method() == "forward_plus"
+	env.ssao_enabled = fwd and q >= 1
+	env.ssil_enabled = fwd and q >= 2
+	env.ssr_enabled = fwd and q >= 2
+	env.volumetric_fog_enabled = fwd and q >= 2
+	env.glow_enabled = q >= 1
+	sun.shadow_enabled = q >= 1
+	sun.directional_shadow_max_distance = 55.0 if q >= 2 else 32.0
 	for l in find_children("*", "OmniLight3D", true, false):
 		if l.has_meta("caster"):
-			l.shadow_enabled = high
-	get_viewport().msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
+			l.shadow_enabled = q >= 1
+	var vp := get_viewport()
+	vp.msaa_3d = Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q >= 1 else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = 0.75 if q == 0 else 1.0
+	var levels: Array[RenderingServer.ShadowQuality] = [RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM]
+	var soft: RenderingServer.ShadowQuality = levels[clampi(q, 0, 2)]
+	RenderingServer.directional_soft_shadow_filter_set_quality(soft)
+	RenderingServer.positional_soft_shadow_filter_set_quality(soft)
 
 func _ground() -> void:
 	# one big collider, tiled meshes so each tile gets its own lights
