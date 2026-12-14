@@ -8,6 +8,7 @@ var hud: HUD
 var fx: FX
 var menu_scene: MenuScene
 var console: DevConsole
+const TRACER_SHADER := preload("res://shaders/tracer.gdshader")
 static var skip_title := false
 var round_num := 0
 var running := false
@@ -83,7 +84,7 @@ func _input_map() -> void:
 	var keys := {"forward": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "sprint": [KEY_SHIFT],
 		"jump": [KEY_SPACE], "reload": [KEY_R], "use": [KEY_E], "melee": [KEY_V], "flashlight": [KEY_F],
 		"slot1": [KEY_1], "slot2": [KEY_2], "tether": [KEY_Q, KEY_3], "pause": [KEY_ESCAPE],
-		"crouch": [KEY_CTRL, KEY_C], "inspect": [KEY_T]}
+		"crouch": [KEY_CTRL, KEY_C], "inspect": [KEY_T], "grenade": [KEY_G]}
 	var extra := ["fire", "aim", "next_weapon", "prev_weapon", "look_left", "look_right", "look_up", "look_down"]
 	for a in extra + keys.keys():
 		if not InputMap.has_action(a):
@@ -115,7 +116,7 @@ func _gamepad_map() -> void:
 	var buttons := {"jump": JOY_BUTTON_A, "melee": JOY_BUTTON_B, "reload": JOY_BUTTON_X, "use": JOY_BUTTON_Y,
 		"sprint": JOY_BUTTON_LEFT_STICK, "crouch": JOY_BUTTON_RIGHT_STICK, "next_weapon": JOY_BUTTON_RIGHT_SHOULDER,
 		"prev_weapon": JOY_BUTTON_LEFT_SHOULDER, "tether": JOY_BUTTON_DPAD_UP, "flashlight": JOY_BUTTON_DPAD_DOWN,
-		"inspect": JOY_BUTTON_BACK, "slot1": JOY_BUTTON_DPAD_LEFT, "slot2": JOY_BUTTON_DPAD_RIGHT, "pause": JOY_BUTTON_START}
+		"inspect": JOY_BUTTON_BACK, "grenade": JOY_BUTTON_MISC1, "slot1": JOY_BUTTON_DPAD_LEFT, "slot2": JOY_BUTTON_DPAD_RIGHT, "pause": JOY_BUTTON_START}
 	for a in buttons:
 		var e := InputEventJoypadButton.new()
 		e.button_index = buttons[a]
@@ -380,16 +381,19 @@ func tracer(from: Vector3, to: Vector3, color: Color, width: float) -> void:
 	var length := from.distance_to(to)
 	if length < 0.8:
 		return
+	var w := width * 3.0
 	var mi := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(width, width, length)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = color
+	mesh.size = Vector3(w, w, length)
+	var m := ShaderMaterial.new()
+	m.shader = TRACER_SHADER
+	m.set_shader_parameter("color", Vector3(color.r, color.g, color.b))
+	m.set_shader_parameter("length_m", length)
+	m.set_shader_parameter("half_width", w * 0.5)
 	mesh.material = m
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(mi)
 	var up := Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT
 	mi.look_at_from_position((from + to) / 2.0, to, up)
-	get_tree().create_timer(0.05, false).timeout.connect(mi.queue_free)
+	get_tree().create_timer(0.07, false).timeout.connect(mi.queue_free)

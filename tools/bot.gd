@@ -682,6 +682,27 @@ func foley_and_body() -> void:
 	check("console: unknown command", c.run("frobnicate").contains("unknown"))
 	check("console: help lists weapons", c.run("help").contains("hk433"))
 	check("body has crouch animations", p.body._anim.has_animation("crouch") and p.body._anim.has_animation("crouch_walk"))
+	p.grenades = 2
+	check("grenade throw", p.throw_grenade() and p.grenades == 1)
+	await frames(3)
+	var gs := get_tree().get_nodes_in_group("grenades")
+	check("grenade in flight", gs.size() == 1)
+	var gz := Zombie.new()
+	gz.setup(game, "infected", 1, game.level.windows[0])
+	game.world.add_child(gz)
+	gs[0].freeze = true
+	gs[0].global_position = Vector3(80, 1.0, 80)       # far from the real zombies
+	gz.set_physics_process(false)
+	gz.global_position = Vector3(81.5, 0.2, 80)
+	gs[0].detonate()
+	await frames(4)
+	check("grenade blast kills a nearby zombie", gz.dead or not is_instance_valid(gz) or gz.health <= 0)
+	p._grenade_cool = 0.0
+	p.grenades = 0
+	check("no grenades, no throw", not p.throw_grenade())
+	p.max_ammo()
+	check("max ammo refills grenades", p.grenades == Player.MAX_GRENADES)
+	check("tracer and muzzle shaders load", load("res://shaders/tracer.gdshader") is Shader and load("res://shaders/muzzle.gdshader") is Shader)
 	check("controller bindings", InputMap.action_get_events("fire").any(func(e): return e is InputEventJoypadMotion)
 		and InputMap.action_get_events("reload").any(func(e): return e is InputEventJoypadButton))
 	check("tung tung tung sahur exists", z.tung and z.find_children("*", "BoneAttachment3D", true, false).size() >= 2)
@@ -750,4 +771,28 @@ func _shots() -> void:
 	p.give_weapon("arc")
 	await wait(1.0)
 	await snap("5_crate")
+	place(Vector3(-4, 0, -2), Vector3(-5, 1.2, -14))
+	p.flashlight.visible = false
+	await wait(0.4)
+	await snap("6_flash_off")
+	var ev := InputEventAction.new()
+	ev.action = "flashlight"
+	ev.pressed = true
+	game.running = true
+	p._unhandled_input(ev)
+	game.running = false
+	await wait(0.4)
+	print("flashlight visible after toggle: ", p.flashlight.visible)
+	await snap("7_flash_on")
+	p.flashlight.visible = false
+	for wid in ["pistol", "hk433", "shotgun", "ssg", "arc"]:
+		p.give_weapon(wid)
+		p._cool = 0.0
+		await wait(0.6)
+		game.running = true
+		p.fire()
+		game.running = false
+		await get_tree().process_frame
+		await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png(out.path_join("8_muzzle_%s.png" % wid))
 	get_tree().quit()

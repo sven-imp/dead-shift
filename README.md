@@ -64,6 +64,7 @@ and in the pause menu.
 | WASD / Shift / Space | move / sprint / jump |
 | Ctrl or C (hold) | crouch |
 | ` (backtick) | developer console (`help` lists commands: god, give, points, round, spawn...) |
+| G | throw a frag grenade (start with 2, refilled by max ammo and the ammo station) |
 | T | inspect your weapon (any gun; firing or reloading cancels it) |
 | Left click / R | shoot / reload |
 | V | wrench melee |
@@ -74,7 +75,7 @@ and in the pause menu.
 
 Gamepad: left stick move, right stick look, RT / LT shoot / aim, A jump, X reload, Y use,
 B wrench, L3 sprint, R3 crouch, bumpers cycle guns, D-pad left / right pick a gun, up the tether,
-down the flashlight, Back inspect, Start pause. The menus are still mouse-driven.
+down the flashlight, Back inspect, Share grenade, Start pause. The menus are still mouse-driven.
 
 ## How it works
 - Survive rounds. Hits and kills earn points.

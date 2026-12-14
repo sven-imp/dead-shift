@@ -154,7 +154,7 @@ func _process(delta: float) -> void:
 	_points.text = "%d" % p.points
 	_health.show_health(p.health, p.max_health, delta)
 	_round.text = _tally(game.round_num)
-	_weapon.text = p.weapon_name()
+	_weapon.text = p.weapon_name() + "     [G] grenades x%d" % p.grenades
 	if p.mode == "tether":
 		_ammo.text = "HOLDING" if p.held else ("READY" if p.aimed_prop() else "—")
 	else:

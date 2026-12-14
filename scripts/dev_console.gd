@@ -97,7 +97,7 @@ func run(text: String) -> String:
 	var p: Player = game.player
 	match cmd:
 		"help":
-			return "god, heal, points N, give WEAPON, ammo, perk NAME|all, round N, kill, spawn [infected|brute|mite] [N],\n" \
+			return "god, heal, points N, grenades N, give WEAPON, ammo, perk NAME|all, round N, kill, spawn [infected|brute|mite] [N],\n" \
 				+ "powerup ammo|instakill|double|nuke, power, speed N, clear, close\nweapons: " + ", ".join(Defs.WEAPONS.keys()) \
 				+ "\nperks: " + ", ".join(Defs.PERKS.keys())
 		"god":
@@ -116,6 +116,9 @@ func run(text: String) -> String:
 				return "usage: give WEAPON  (" + ", ".join(Defs.WEAPONS.keys()) + ")"
 			p.give_weapon(args[0])
 			return "gave " + args[0]
+		"grenades":
+			p.grenades = clampi(int(args[0]) if args.size() > 0 and args[0].is_valid_int() else Player.MAX_GRENADES, 0, 99)
+			return "grenades = %d" % p.grenades
 		"ammo":
 			p.max_ammo()
 			return "ammo refilled"
