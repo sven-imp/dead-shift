@@ -62,6 +62,9 @@ var _pose := Vector3.ZERO
 var _kick := 0.0
 var _flash: OmniLight3D
 var _flash_t := 0.0
+var _muzzle: MeshInstance3D
+const MUZZLE_SHADER := preload("res://shaders/muzzle.gdshader")
+const MUZZLE_SIZE := {"pistol": 0.17, "smg": 0.22, "hk433": 0.25, "shotgun": 0.38, "ssg": 0.52, "arc": 0.34}
 var _hum: AudioStreamPlayer
 var _invuln := 0.0
 var _shake := 0.0
@@ -69,6 +72,9 @@ var _cues: Array = []      # [seconds left, sound]
 var _eject_in := -1.0      # shotgun shell waiting for the pump
 var body: PlayerBody
 var crouching := false
+var grenades := 2
+var _grenade_cool := 0.0
+const MAX_GRENADES := 4
 var _eye := EYE
 var _shape: CollisionShape3D
 var _cap: CapsuleShape3D
@@ -93,9 +99,10 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	flashlight = SpotLight3D.new()
-	flashlight.spot_range = 22
-	flashlight.spot_angle = 30
-	flashlight.light_energy = 1.8
+	flashlight.spot_range = 30
+	flashlight.spot_angle = 34
+	flashlight.spot_attenuation = 0.7
+	flashlight.light_energy = 9.0
 	flashlight.light_color = Color(0.95, 0.95, 0.88)
 	flashlight.shadow_enabled = true
 	flashlight.visible = false
@@ -118,6 +125,13 @@ func _ready() -> void:
 	_flash.light_energy = 0.0
 	_flash.position = Vector3(0.1, -0.05, -0.8)
 	camera.add_child(_flash)
+	_muzzle = MeshInstance3D.new()
+	_muzzle.mesh = QuadMesh.new()
+	_muzzle.material_override = ShaderMaterial.new()
+	_muzzle.material_override.shader = MUZZLE_SHADER
+	_muzzle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_muzzle.visible = false
+	camera.add_child(_muzzle)
 	_hum = AudioStreamPlayer.new()
 	_hum.stream = Sfx.stream("hum")
 	_hum.volume_db = -8
@@ -187,6 +201,20 @@ func _idle_name() -> String:
 		return "idle_empty"
 	return "idle"
 
+## Lob a frag grenade (G): arcs ahead, bounces, goes off after three seconds.
+func throw_grenade() -> bool:
+	if grenades <= 0 or down or _grenade_cool > 0.0 or held:
+		return false
+	grenades -= 1
+	_grenade_cool = 0.8
+	var g := Grenade.new()
+	var fwd := -camera.global_transform.basis.z
+	game.world.add_child(g)
+	g.setup(game, camera.global_position + fwd * 0.5 + Vector3(0, -0.15, 0), fwd * 13.0 + Vector3(0, 2.5, 0) + velocity * 0.6)
+	Sfx.play("pump_forward", -2.0, 1.3)
+	pitch = clampf(pitch + 0.02, -1.5, 1.5)
+	return true
+
 ## Look the weapon over (T). Firing, reloading or switching cuts it short.
 func inspect() -> void:
 	if mode != "gun" or _melee > 0 or _reloading > 0 or _cool > 0 or not _anim.has_animation("inspect"):
@@ -242,6 +270,7 @@ func reserves_full() -> bool:
 	return slots.all(func(w): return w.reserve >= stat(w, "reserve"))
 
 func resupply() -> void:
+	grenades = mini(MAX_GRENADES, grenades + 2)
 	for w in slots:
 		w.reserve = stat(w, "reserve")
 
@@ -249,6 +278,7 @@ func heal(amount: float) -> void:
 	health = minf(max_health, health + amount)
 
 func max_ammo() -> void:
+	grenades = MAX_GRENADES
 	for w in slots:
 		w.mag = stat(w, "mag")
 		w.reserve = stat(w, "reserve")
@@ -350,12 +380,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		melee()
 	elif event.is_action_pressed("inspect"):
 		inspect()
+	elif event.is_action_pressed("grenade"):
+		throw_grenade()
 	elif event.is_action_pressed("flashlight"):
 		flashlight.visible = not flashlight.visible
 		Sfx.play("empty", -6.0, 1.4)
 
 ## Hold to crouch: a shorter body (fits under things, slower). Standing up needs headroom.
 func _crouch(delta: float) -> void:
+	_grenade_cool -= delta
 	var want := Input.is_action_pressed("crouch")
 	if want and is_on_floor():
 		crouching = true
@@ -372,6 +405,7 @@ func _physics_process(delta: float) -> void:
 	_cool = maxf(0.0, _cool - delta)
 	_flash_t -= delta
 	_flash.light_energy = 3.0 if _flash_t > 0 else 0.0
+	_muzzle.visible = _flash_t > 0 and mode == "gun"
 	body.visible = not down
 	if down:
 		camera.position.y = lerpf(camera.position.y, 0.35, delta * 4)
@@ -556,7 +590,15 @@ func fire() -> void:
 	Sfx.play(d.sound, -3.0, randf_range(0.95, 1.05) * (0.85 if w.upgraded else 1.0))
 	if d.has("shells"):
 		_cues = [[0.31, "pump_back"], [0.55, "pump_forward"]]
-	_flash_t = 0.05
+	_flash_t = 0.07
+	var mc: Color = Color(0.3, 1.0, 0.4) if w.id == "arc" else (Color(0.4, 0.7, 1.0) if w.upgraded else Color(1.0, 0.7, 0.35))
+	var msize: float = MUZZLE_SIZE.get(w.id, 0.2) * randf_range(0.85, 1.2)
+	_muzzle.scale = Vector3(msize, msize, 1.0)
+	_muzzle.position = view_point(Vector3(0.11, -0.09, -0.62))
+	var mm: ShaderMaterial = _muzzle.material_override
+	mm.set_shader_parameter("color", Vector3(mc.r, mc.g, mc.b))
+	mm.set_shader_parameter("spin", randf() * TAU)
+	mm.set_shader_parameter("spikes", 4.0 if w.id == "pistol" else (8.0 if w.id in ["shotgun", "ssg"] else 6.0))
 	_flash.light_color = Color(0.3, 1.0, 0.4) if w.id == "arc" else (Color(0.4, 0.7, 1.0) if w.upgraded else Color(1.0, 0.7, 0.35))
 	pitch = clampf(pitch + (0.06 if w.id == "ssg" else (0.035 if w.id == "shotgun" else 0.008)), -1.5, 1.5)
 	var total_hit := false
