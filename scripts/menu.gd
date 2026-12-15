@@ -20,7 +20,7 @@ static func load_settings() -> void:
 		return
 	volume = clampf(float(cfg.get_value("options", "volume", volume)), 0.0, 1.0)
 	sensitivity = clampf(float(cfg.get_value("options", "sensitivity", sensitivity)), 0.5, 5.0)
-	fov = clampf(float(cfg.get_value("options", "fov", fov)), 55.0, 100.0)
+	fov = clampf(float(cfg.get_value("options", "fov", fov)), 55.0, 148.0)
 	fullscreen = bool(cfg.get_value("options", "fullscreen", fullscreen))
 	HUD.quality = clampi(int(cfg.get_value("options", "quality", HUD.quality)), 0, 2)
 
@@ -234,7 +234,7 @@ func show_options() -> void:
 		sensitivity = x
 		game.player.sensitivity = x * 0.001
 		save_settings())
-	var view := _slider("Field of view", 55.0, 100.0, fov, func(x):
+	var view := _slider("Field of view", 55.0, 148.0, fov, func(x):
 		fov = x
 		game.player.camera.fov = x
 		save_settings(), 1.0)
@@ -276,6 +276,7 @@ func show_credits() -> void:
 	_show_window("CREDITS")
 	var lines := [["Game", "SVEN-IMP"], ["Engine", "Godot Engine"], ["Physics", "Jolt Physics"],
 		["Models and animation", "Blender"], ["Programming, models, sounds", "Claude (Anthropic)"],
+		["Super Shotgun", "A reference to the classic Doom one"],
 		["Tung Tung Tung Sahur", "Added as a joke, on purpose"]]
 	var grid := GridContainer.new()
 	grid.columns = 2

@@ -28,6 +28,8 @@ var _last_pos := Vector3.ZERO
 var tung := false          # a wooden joke of an infected that drums as it comes
 var _beat := 0.0
 var _burn := 0.0
+var _scream := 0.0
+var gib_on_death := false   # set by the Super Shotgun when it fires from close range
 var _flames: Node3D
 var aware := false          # has noticed the player (sight, sound or a bullet); until then it shambles
 var _alert := 0.0           # the beat it takes to stop and stare when it notices you
@@ -192,6 +194,7 @@ func _face(dir: Vector3, delta: float) -> void:
 
 # The zombie brain: walk toward the player, repeat. It has never needed a second step.
 func _physics_process(delta: float) -> void:
+	_scream -= delta
 	if _burn > 0.0 and not dead:
 		_burn -= delta
 		damage(maxf(45.0, max_health * 0.07) * delta * (0.35 if kind == "brute" else 1.0), "fire", false, Vector3.ZERO)
@@ -399,6 +402,19 @@ func _push(source: String, headshot: bool, direction: Vector3) -> Vector3:
 		return v * 1.2 + Vector3(0, 2.5, 0)
 	return v * (0.5 if kind == "brute" else 1.0)
 
+## Burning hurts. Loud, high and repeated every second or so (the death sound sped up is a very good scream).
+func _scream_in_pain() -> void:
+	if _scream > 0.0:
+		return
+	_scream = randf_range(0.9, 1.5)
+	var pos := global_position + Vector3(0, 1, 0)
+	if kind == "mite":
+		Sfx.play_at("mite", pos, 2.0, randf_range(1.5, 1.8))
+		return
+	var low := 0.8 if kind == "brute" else 1.0
+	Sfx.play_at("zdie", pos, 3.0, randf_range(1.55, 1.8) * low)
+	Sfx.play_at("groan%d" % (randi() % 3), pos, 0.0, randf_range(1.4, 1.6) * low)
+
 ## Set alight: burns for a few seconds after leaving the flames.
 func ignite() -> void:
 	if dead:
@@ -419,6 +435,8 @@ func damage(amount: float, source: String, headshot: bool, direction: Vector3) -
 		amount = health + 1
 	health -= amount
 	aware = true
+	if source == "fire" and health > 0.0:
+		_scream_in_pain()
 	if health <= 0:
 		_die(source, headshot, direction)
 	elif source in ["bullet", "arc"]:
@@ -441,6 +459,10 @@ func _die(source: String, headshot: bool, direction: Vector3) -> void:
 			points = 500
 		game.award(points)
 	Sfx.play_at("mite" if kind == "mite" else "zdie", global_position + Vector3(0, 1, 0), 0.0, 0.7 if kind == "brute" else randf_range(0.9, 1.15))
+	if gib_on_death and source != "nuke":
+		_gib(direction)
+		game.zombie_died(self, source, headshot)
+		return
 	_anim.pause()
 	_ragdoll = Ragdoll.new()
 	var struck := "body" if kind == "mite" else ("head" if headshot else "chest")
@@ -470,3 +492,67 @@ func _die(source: String, headshot: bool, direction: Vector3) -> void:
 		for m in burning:
 			m.set_shader_parameter("amount", v), 0.0, 1.0, 1.6)
 	tw.tween_callback(queue_free)
+
+## Super Shotgun kills at close range: the body bursts into chunks, with blood on everything nearby.
+func _gib(direction: Vector3) -> void:
+	_model.visible = false
+	if _flames:
+		_flames.queue_free()
+	var origin := global_position + Vector3(0, center_height(), 0)
+	var flat := Vector3(direction.x, 0, direction.z).normalized()
+	game.fx.blood(origin, direction, true)
+	game.fx.blood(origin, -direction + Vector3(0, 0.5, 0), true)
+	game.fx.blood(origin + Vector3(0, 0.4, 0), Vector3.UP, true)
+	game.fx.pool(global_position, 2.2 if kind != "brute" else 3.0)
+	Sfx.play_at("hit", origin, 2.0, 0.6)
+	var meat := StandardMaterial3D.new()
+	meat.albedo_color = Color(0.45, 0.05, 0.05)
+	meat.roughness = 0.35
+	var bone := StandardMaterial3D.new()
+	bone.albedo_color = Color(0.8, 0.77, 0.68)
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = Color(0.22, 0.26, 0.34)
+	var count := 4 if kind == "mite" else (14 if kind == "brute" else 10)
+	var chunks: Array[RigidBody3D] = []
+	for i in count:
+		var rb := RigidBody3D.new()
+		var mi := MeshInstance3D.new()
+		var cs := CollisionShape3D.new()
+		var size := Vector3(randf_range(0.1, 0.26), randf_range(0.08, 0.2), randf_range(0.1, 0.3)) * (0.5 if kind == "mite" else 1.0)
+		if i == 0 and kind != "mite":
+			var head := SphereMesh.new()   # the head, such as it is
+			head.radius = 0.12
+			head.height = 0.24
+			mi.mesh = head
+			mi.material_override = bone
+			cs.shape = SphereShape3D.new()
+			(cs.shape as SphereShape3D).radius = 0.12
+		else:
+			var box := BoxMesh.new()
+			box.size = size
+			mi.mesh = box
+			mi.material_override = meat if i % 3 != 2 else (cloth if i % 2 == 0 else bone)
+			cs.shape = BoxShape3D.new()
+			(cs.shape as BoxShape3D).size = size
+		rb.add_child(mi)
+		rb.add_child(cs)
+		rb.collision_layer = Defs.L_RAGDOLL
+		rb.collision_mask = 1
+		rb.mass = 0.6
+		rb.position = origin + Vector3(randf_range(-0.25, 0.25), randf_range(-0.4, 0.4), randf_range(-0.25, 0.25))
+		game.world.add_child(rb)
+		rb.linear_velocity = flat * randf_range(2.0, 6.5) + Vector3(randf_range(-2.5, 2.5), randf_range(2.0, 5.5), randf_range(-2.5, 2.5))
+		rb.angular_velocity = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+		chunks.append(rb)
+	var tw := create_tween()
+	tw.tween_interval(1.4)
+	tw.tween_callback(func():
+		for rb in chunks:
+			if is_instance_valid(rb):
+				game.fx.pool(rb.global_position, 0.45))
+	tw.tween_interval(7.0)
+	tw.tween_callback(func():
+		for rb in chunks:
+			if is_instance_valid(rb):
+				rb.queue_free()
+		queue_free())
