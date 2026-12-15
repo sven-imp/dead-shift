@@ -270,6 +270,7 @@ func _free_spawn(window: Barrier) -> Vector3:
 ## Gunfire and blasts: zombies that have not noticed you yet turn toward the sound.
 var noise_pos := Vector3.ZERO
 var noise_at := -100.0
+var plea_at := -100.0      # when an infected last begged out loud
 func noise(pos: Vector3) -> void:
 	noise_pos = pos
 	noise_at = Time.get_ticks_msec() / 1000.0

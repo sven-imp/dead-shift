@@ -32,6 +32,7 @@ var _scream := 0.0
 var gib_on_death := false   # set by the Super Shotgun when it fires from close range
 var _flames: Node3D
 var aware := false          # has noticed the player (sight, sound or a bullet); until then it shambles
+var _plea := randf_range(4.0, 9.0)   # countdown to the next time it fights the parasite
 var _alert := 0.0           # the beat it takes to stop and stare when it notices you
 var _inside_for := 0.0
 var _sep := Vector3.ZERO
@@ -90,42 +91,22 @@ func _ready() -> void:
 	_play_move()
 
 # Tung tung tung tung tung tung tung tung tung Sahur. This function is a joke and also a threat.
-## Tung tung tung sahur: the infected as a plank of wood with a bat.
+## Tung tung tung sahur: swaps the infected for its own Blender model (models/tung.glb): a log with a face,
+## stick limbs and a bat, on the same skeleton so every animation carries over.
 func _make_tung() -> void:
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.46, 0.27, 0.12)
-	wood.roughness = 0.85
-	wood.albedo_texture = load("res://textures/grime.png")
-	for mi in _model.find_children("*", "MeshInstance3D", true, false):
-		for s in mi.mesh.get_surface_count():
-			mi.set_surface_override_material(s, wood)
-	var skeleton: Skeleton3D = _model.find_children("*", "Skeleton3D", true, false)[0]
-	var hand := BoneAttachment3D.new()
-	hand.bone_name = "forearm.R"
-	skeleton.add_child(hand)
-	var bat := MeshInstance3D.new()
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.05
-	cone.bottom_radius = 0.02
-	cone.height = 0.85
-	cone.material = wood
-	bat.mesh = cone
-	bat.position = Vector3(0, 0.55, 0)   # along the forearm and past the fist
-	hand.add_child(bat)
-	for x in [-1.0, 1.0]:   # the painted-on eyes
-		var eye := MeshInstance3D.new()
-		var ball := SphereMesh.new()
-		ball.radius = 0.035
-		ball.height = 0.07
-		var black := StandardMaterial3D.new()
-		black.albedo_color = Color.BLACK
-		ball.material = black
-		eye.mesh = ball
-		var head := BoneAttachment3D.new()
-		head.bone_name = "head"
-		skeleton.add_child(head)
-		eye.position = Vector3(x * 0.06, 0.12, -0.17)
-		head.add_child(eye)
+	if _model:
+		remove_child(_model)
+		_model.free()
+	var had_boxes := not _areas.is_empty()
+	_areas.clear()
+	_model = PBR.spawn("tung")
+	add_child(_model)
+	if had_boxes:
+		_hitboxes()          # the old ones went with the old skeleton
+	_anim = _model.find_children("*", "AnimationPlayer", true, false)[0]
+	for a in ["idle", "walk", "run"]:
+		if _anim.has_animation(a):
+			_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 
 func _set_collision(on: bool) -> void:
 	collision_mask = (Defs.L_WORLD | Defs.L_PLAYER | Defs.L_ZOMBIE | Defs.L_PROP) if on else 0
@@ -248,6 +229,21 @@ func _notice(delta: float, dist: float) -> void:
 		_alert = 0.45
 		Sfx.play_at("groan%d" % (randi() % 3), global_position + Vector3(0, 1, 0), 1.0, randf_range(0.8, 0.95) * (0.85 if kind == "brute" else 1.0))
 
+## The infected know. Now and then the person underneath fights the parasite for a moment: it stops, shakes,
+## and begs through the groaning (a subtitle if you are close enough to hear it).
+const PLEAS := ["I can't stop... it's in my head.", "Something is steering me. I can't make it let go.",
+	"Please... it's using my hands.", "I'm still in here. Please.", "Run. I can't stop myself.",
+	"It wants me to hurt you. Run.", "I can feel it moving in my skull.", "Kill me before it uses me."]
+const BRUTE_PLEAS := ["It's wearing me like the armour.", "Stop... me... please.", "It made me strong. I didn't ask."]
+func _fight_parasite(dist: float) -> void:
+	_alert = 0.8
+	Sfx.play_at("groan%d" % (randi() % 3), global_position + Vector3(0, 1, 0), 0.0, randf_range(0.7, 0.85))
+	var now := Time.get_ticks_msec() / 1000.0
+	if dist < 14.0 and now - game.plea_at > 9.0:
+		game.plea_at = now
+		var lines: Array = BRUTE_PLEAS if kind == "brute" else PLEAS
+		game.hud.subtitle("%s: \"%s\"" % ["Armoured infected" if kind == "brute" else "Infected", lines[randi() % lines.size()]], 3.8)
+
 func _approach(delta: float) -> void:
 	var d := _goal - global_position
 	d.y = 0
@@ -321,6 +317,11 @@ func _chase(delta: float) -> void:
 		if not aware:
 			_unaware(delta)
 			return
+	if kind != "mite":
+		_plea -= delta
+		if _plea <= 0.0:
+			_plea = randf_range(7.0, 14.0)
+			_fight_parasite(dist)
 	if _alert > 0.0:
 		_alert -= delta
 		_face(to, delta)

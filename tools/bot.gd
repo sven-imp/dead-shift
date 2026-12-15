@@ -765,7 +765,7 @@ func foley_and_body() -> void:
 	gibz.queue_free()
 	check("controller bindings", InputMap.action_get_events("fire").any(func(e): return e is InputEventJoypadMotion)
 		and InputMap.action_get_events("reload").any(func(e): return e is InputEventJoypadButton))
-	check("tung tung tung sahur exists", z.tung and z.find_children("*", "BoneAttachment3D", true, false).size() >= 2)
+	check("tung tung tung sahur has its own model", z.tung and z._model.find_children("*", "MeshInstance3D", true, false).any(func(m): return "tung" in String(m.name).to_lower()) and z._anim.has_animation("attack"))
 	z.queue_free()
 	await frames(2)
 	p.slots = [p._new_weapon("pistol")]
