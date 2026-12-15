@@ -601,6 +601,8 @@ func fire() -> void:
 	var barrels := mini(2, w.mag) if w.id == "ssg" else 1      # the Super Shotgun lets both barrels go at once
 	w.mag -= barrels
 	_cool = d.delay
+	if w.id == "ssg" and w.mag == 0 and w.reserve > 0:
+		_cool = 0.5            # the Super Shotgun starts reloading by itself right after the blast
 	var clip := "fire_last" if w.mag == 0 and _anim.has_animation("fire_last") else "fire"
 	_anim.clear_queue()
 	_play(clip, maxf(1.0, _anim.get_animation(clip).length / d.delay))
@@ -656,6 +658,7 @@ func fire() -> void:
 	for z in hits:
 		total_hit = true
 		var h: Array = hits[z]
+		z.gib_on_death = w.id == "ssg" and z.global_position.distance_to(global_position) < 9.0
 		z.damage(h[0], "arc" if w.id == "arc" else "bullet", h[1], h[2])
 		any_head = any_head or h[1]
 		any_kill = any_kill or z.dead
