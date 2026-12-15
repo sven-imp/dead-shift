@@ -493,7 +493,15 @@ func _die(source: String, headshot: bool, direction: Vector3) -> void:
 			m.set_shader_parameter("amount", v), 0.0, 1.0, 1.6)
 	tw.tween_callback(queue_free)
 
-## Super Shotgun kills at close range: the body bursts into chunks, with blood on everything nearby.
+## Super Shotgun kills at close range: the body bursts into the Blender gib models (torso, head, limbs, meat),
+## with blood on everything nearby. Chunks bleed where they land.
+const GIBS := [
+	["gib_torso", Vector3(.36, .34, .2), 1.6], ["gib_head", Vector3(.24, .26, .24), 1.0],
+	["gib_arm", Vector3(.1, .6, .1), 0.8], ["gib_arm", Vector3(.1, .6, .1), 0.8],
+	["gib_leg", Vector3(.12, .8, .12), 1.2], ["gib_leg", Vector3(.12, .8, .12), 1.2],
+	["gib_meat0", Vector3(.2, .18, .18), 0.4], ["gib_meat1", Vector3(.22, .2, .2), 0.4], ["gib_meat2", Vector3(.26, .24, .24), 0.5],
+	["gib_meat0", Vector3(.2, .18, .18), 0.4], ["gib_meat2", Vector3(.26, .24, .24), 0.5]]
+
 func _gib(direction: Vector3) -> void:
 	_model.visible = false
 	if _flames:
@@ -505,52 +513,52 @@ func _gib(direction: Vector3) -> void:
 	game.fx.blood(origin + Vector3(0, 0.4, 0), Vector3.UP, true)
 	game.fx.pool(global_position, 2.2 if kind != "brute" else 3.0)
 	Sfx.play_at("hit", origin, 2.0, 0.6)
-	var meat := StandardMaterial3D.new()
-	meat.albedo_color = Color(0.45, 0.05, 0.05)
-	meat.roughness = 0.35
-	var bone := StandardMaterial3D.new()
-	bone.albedo_color = Color(0.8, 0.77, 0.68)
-	var cloth := StandardMaterial3D.new()
-	cloth.albedo_color = Color(0.22, 0.26, 0.34)
-	var count := 4 if kind == "mite" else (14 if kind == "brute" else 10)
+	Sfx.play_at("zdie", origin, 0.0, 0.55)
+	var scale_k := 1.35 if kind == "brute" else (0.5 if kind == "mite" else 1.0)
 	var chunks: Array[RigidBody3D] = []
-	for i in count:
+	for g in GIBS:
+		if kind == "mite" and chunks.size() >= 3:
+			break
 		var rb := RigidBody3D.new()
-		var mi := MeshInstance3D.new()
+		var vis := PBR.spawn(g[0])
+		vis.scale = Vector3.ONE * scale_k * randf_range(0.9, 1.1)
+		rb.add_child(vis)
 		var cs := CollisionShape3D.new()
-		var size := Vector3(randf_range(0.1, 0.26), randf_range(0.08, 0.2), randf_range(0.1, 0.3)) * (0.5 if kind == "mite" else 1.0)
-		if i == 0 and kind != "mite":
-			var head := SphereMesh.new()   # the head, such as it is
-			head.radius = 0.12
-			head.height = 0.24
-			mi.mesh = head
-			mi.material_override = bone
-			cs.shape = SphereShape3D.new()
-			(cs.shape as SphereShape3D).radius = 0.12
-		else:
-			var box := BoxMesh.new()
-			box.size = size
-			mi.mesh = box
-			mi.material_override = meat if i % 3 != 2 else (cloth if i % 2 == 0 else bone)
-			cs.shape = BoxShape3D.new()
-			(cs.shape as BoxShape3D).size = size
-		rb.add_child(mi)
+		var box := BoxShape3D.new()
+		box.size = (g[1] as Vector3) * scale_k
+		cs.shape = box
 		rb.add_child(cs)
 		rb.collision_layer = Defs.L_RAGDOLL
 		rb.collision_mask = 1
-		rb.mass = 0.6
-		rb.position = origin + Vector3(randf_range(-0.25, 0.25), randf_range(-0.4, 0.4), randf_range(-0.25, 0.25))
+		rb.mass = g[2]
+		rb.physics_material_override = PhysicsMaterial.new()
+		rb.physics_material_override.bounce = 0.15
+		rb.physics_material_override.friction = 0.9
+		rb.contact_monitor = true
+		rb.max_contacts_reported = 1
+		rb.position = origin + Vector3(randf_range(-0.25, 0.25), randf_range(-0.45, 0.35), randf_range(-0.25, 0.25))
+		rb.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
 		game.world.add_child(rb)
-		rb.linear_velocity = flat * randf_range(2.0, 6.5) + Vector3(randf_range(-2.5, 2.5), randf_range(2.0, 5.5), randf_range(-2.5, 2.5))
-		rb.angular_velocity = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+		rb.linear_velocity = flat * randf_range(2.5, 7.0) + Vector3(randf_range(-2.5, 2.5), randf_range(2.5, 6.0), randf_range(-2.5, 2.5))
+		rb.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
+		var splat := [false]
+		rb.body_entered.connect(func(_b):
+			if splat[0] or not is_instance_valid(rb):
+				return
+			splat[0] = true
+			game.fx.blood(rb.global_position, Vector3.UP, false)
+			game.fx.pool(rb.global_position + Vector3(0, -0.05, 0), 0.7 if g[2] > 1.0 else 0.4)
+			Sfx.play_at("hit", rb.global_position, -8.0, randf_range(0.5, 0.7)))
 		chunks.append(rb)
-	var tw := create_tween()
-	tw.tween_interval(1.4)
-	tw.tween_callback(func():
+	# the big pieces trail blood while they fly
+	var drip := create_tween().set_loops(5)
+	drip.tween_interval(0.12)
+	drip.tween_callback(func():
 		for rb in chunks:
-			if is_instance_valid(rb):
-				game.fx.pool(rb.global_position, 0.45))
-	tw.tween_interval(7.0)
+			if is_instance_valid(rb) and rb.mass > 0.7 and rb.linear_velocity.length() > 2.0:
+				game.fx.blood(rb.global_position, -rb.linear_velocity.normalized(), false))
+	var tw := create_tween()
+	tw.tween_interval(10.0)
 	tw.tween_callback(func():
 		for rb in chunks:
 			if is_instance_valid(rb):

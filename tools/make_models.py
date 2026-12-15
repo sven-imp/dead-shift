@@ -1383,11 +1383,70 @@ def build_props():
     m.ball((0, 0, 66), 3.5, "cyan", sub=1, smooth=False)
     static("spire", m)
 
+# ---------------------------------------------------------------- gibs (Super Shotgun)
+def build_gibs():
+    random.seed(7)
+    # torso: torn shirt, split open at the front: ribcage, spine and a spill of guts
+    reset(); m = Mesh()
+    m.box((0, .035, 0), (.36, .13, .34), "shirt", bevel=.02, taper=.92)      # the back, still dressed
+    m.box((-.17, -.03, .0), (.05, .1, .32), "shirt", bevel=.01)             # ragged side flaps
+    m.box((.17, -.03, -.02), (.05, .1, .26), "shirt", bevel=.01)
+    m.ball((0, -.03, .0), .17, "blood", scale=(1, .45, 1.0), sub=3, jitter=.1)  # raw flesh where the front was
+    for z in (-.11, -.04, .03, .10):
+        for side in (-1, 1):
+            m.tube((side * .015, -.01, z), (side * .17, -.1, z + .03), .016, .011, "bone", sides=6, jitter=.05)
+    m.cyl((0, .01, -.17), (0, .01, .19), .024, "bone", sides=8)
+    for i in range(9):
+        m.ball((0, .01, -.15 + i * .04), .032, "bone", scale=(1, .8, .6), sub=1, smooth=False)
+    m.ball((-.07, -.09, .03), .07, "blood", scale=(1, .8, .9), sub=2, jitter=.15)
+    m.ball((.07, -.08, .0), .06, "skin_dark", scale=(1, .8, 1.1), sub=2, jitter=.18)
+    for k in range(4):
+        m.tube((random.uniform(-.06, .06), -.08, -.12), (random.uniform(-.12, .12), -.2 - k * .02, -.28 - k * .05), .03, .022, "blood", sides=7, jitter=.2)
+    m.box((0, .0, .185), (.3, .12, .04), "skin_dark", bevel=.01)
+    static("gib_torso", m)
+    # head: scalp half torn off, jaw hanging, one glowing eye
+    reset(); m = Mesh()
+    m.ball((0, 0, 0), .12, "skin", scale=(.9, 1, 1.05), sub=3, jitter=.04)
+    m.ball((0, .03, .075), .10, "bone", scale=(.95, .95, .55), sub=2, jitter=.05)
+    m.ball((0, -.01, .095), .075, "blood", scale=(1, 1, .6), sub=2, jitter=.18)
+    m.ball((-.05, -.06, -.02), .04, "blood", scale=(1.2, .8, 1), sub=2, jitter=.2)
+    m.ball((-.045, -.1, .02), .018, "eye", sub=1)
+    m.box((0, -.04, -.115), (.09, .1, .035), "bone", rot=(-25, 0, 0), bevel=.006)
+    for x in (-.03, -.01, .01, .03): m.box((x, -.075, -.095), (.008, .008, .016), "white")
+    m.tube((0, .02, -.1), (0, .05, -.21), .045, .03, "blood", sides=8, jitter=.25)
+    m.cyl((0, .035, -.1), (0, .045, -.2), .012, "bone", sides=6)
+    static("gib_head", m)
+    # arm: sleeve, forearm, ragged hand, bone sticking out of the shoulder end
+    reset(); m = Mesh()
+    m.tube((0, 0, .2), (0, 0, 0), .05, .04, "shirt", sides=9, jitter=.04)
+    m.tube((0, 0, 0), (0, 0, -.22), .04, .03, "skin", sides=9, jitter=.04)
+    m.ball((0, 0, -.27), .045, "skin", scale=(1, .5, 1.1), sub=2)
+    for i in range(4): m.tube((-.02 + i * .013, 0, -.3), (-.02 + i * .013, 0, -.35), .007, .005, "skin", sides=5)
+    m.cyl((0, 0, .19), (0, 0, .30), .014, "bone", sides=7)
+    m.ball((0, 0, .2), .055, "blood", scale=(1, 1, .45), sub=2, jitter=.15)
+    static("gib_arm", m)
+    # leg: trouser, boot, torn thigh with the bone showing
+    reset(); m = Mesh()
+    m.tube((0, 0, .28), (0, 0, -.1), .07, .05, "pants", sides=9, jitter=.04)
+    m.tube((0, 0, -.1), (0, 0, -.34), .05, .042, "pants", sides=9, jitter=.04)
+    m.box((0, -.04, -.40), (.09, .22, .09), "boot", bevel=.01)
+    m.cyl((0, 0, .26), (0, 0, .39), .018, "bone", sides=7)
+    m.ball((0, 0, .28), .075, "blood", scale=(1, 1, .45), sub=2, jitter=.15)
+    static("gib_leg", m)
+    # a few shapeless lumps of meat, one with a shard of bone
+    for i in range(3):
+        reset(); m = Mesh()
+        m.ball((0, 0, 0), .09 + i * .02, "blood", scale=(1.2, .9, .8), sub=2, jitter=.28)
+        m.ball((.03, .02, .03), .05, "growth", sub=1, jitter=.3, smooth=False)
+        if i != 1: m.cyl((.0, .0, .0), (.06, .03, .1), .012, "bone", sides=6)
+        static("gib_meat%d" % i, m)
+
 if __name__ == "__main__":
     build_infected("infected")
     build_infected("brute", heavy=True)
     build_mite()
     build_pistol(); build_smg(); build_hk433(); build_ssg(); build_shotgun(); build_arc(); build_tether(); build_wrench()
     build_props()
+    build_gibs()
     build_pipe()
     build_player()
