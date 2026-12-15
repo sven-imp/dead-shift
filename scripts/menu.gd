@@ -276,7 +276,7 @@ func show_credits() -> void:
 	_show_window("CREDITS")
 	var lines := [["Game", "SVEN-IMP"], ["Engine", "Godot Engine"], ["Physics", "Jolt Physics"],
 		["Models and animation", "Blender"], ["Programming, models, sounds", "Claude (Anthropic)"],
-		["Super Shotgun", "A reference to the classic Doom one"],
+		["Super Shotgun", "A reference to the one in Doom II"],
 		["Tung Tung Tung Sahur", "Added as a joke, on purpose"]]
 	var grid := GridContainer.new()
 	grid.columns = 2

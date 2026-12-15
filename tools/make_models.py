@@ -1383,6 +1383,51 @@ def build_props():
     m.ball((0, 0, 66), 3.5, "cyan", sub=1, smooth=False)
     static("spire", m)
 
+# ---------------------------------------------------------------- tung tung tung sahur
+def build_tung():
+    """A walking log with a face, stick limbs and a baseball bat. Same skeleton and animations as the infected."""
+    reset(); random.seed(21)
+    m = Mesh(); w = 1.0
+    # the body is one tall log, split over three bones so it can sway
+    m.tube((0, 0, .93), (0, 0, 1.12), .17, .19, "wood_pale", "hips", 14, jitter=.02)
+    m.tube((0, 0, 1.12), (0, 0, 1.34), .19, .20, "wood_pale", "spine", 14, jitter=.02)
+    m.tube((0, 0, 1.34), (0, 0, 1.52), .20, .19, "wood_pale", "chest", 14, jitter=.02)
+    for z, bone in ((1.0, "hips"), (1.22, "spine"), (1.43, "chest")):     # dark growth rings round the trunk
+        m.cyl((0, 0, z - .012), (0, 0, z + .012), .205, "wood", bone, sides=14)
+    for c, r, bone in (((.13, -.17, 1.25), .035, "spine"), ((-.12, -.18, 1.4), .03, "chest"), ((.1, -.18, 1.05), .028, "hips")):
+        m.ball(c, r, "wood", bone, scale=(1, .5, 1), sub=1)               # knots
+    # head: the end of a log, face forward
+    m.cyl((0, -.13, 1.76), (0, .14, 1.76), .185, "wood_pale", "head", sides=18)
+    m.cyl((0, -.135, 1.76), (0, -.125, 1.76), .15, "wood", "head", sides=18)
+    for x in (-.065, .065):
+        m.ball((x, -.14, 1.80), .05, "white", "head", scale=(1, .45, 1.25), sub=2)
+        m.ball((x * 1.1, -.16, 1.80), .022, "polymer", "head", scale=(1, .5, 1.2), sub=1)
+    m.box((0, -.14, 1.70), (.10, .02, .028), "polymer", "head", rot=(0, 0, 0))   # flat little mouth
+    m.box((0, -.14, 1.855), (.17, .02, .02), "polymer", "head", rot=(0, 0, 8))   # heavy brow
+    # stick limbs
+    for side, x in (("L", 1), ("R", -1)):
+        sh = (x * .23, 0, 1.46); el = (x * .27, 0, 1.18); wr = (x * .29, -.02, .90)
+        m.tube(sh, el, .045, .038, "wood", "upperarm." + side, 8, jitter=.03)
+        m.tube(el, wr, .038, .03, "wood", "forearm." + side, 8, jitter=.03)
+        m.ball((x * .292, -.03, .86), .05, "wood_pale", "forearm." + side, sub=2)
+        hip = (x * .11, 0, .93); kn = (x * .12, -.01, .52); an = (x * .12, 0, .12)
+        m.tube(hip, kn, .055, .045, "wood", "thigh." + side, 8, jitter=.03)
+        m.tube(kn, an, .045, .038, "wood", "shin." + side, 8, jitter=.03)
+        m.box((x * .12, -.05, .055), (.12, .26, .11), "white", "shin." + side, bevel=.03)    # sneakers
+        m.box((x * .12, -.05, .03), (.125, .265, .03), "polymer", "shin." + side)
+    # the bat, gripped in the right fist and held up and forward
+    hand = (-.292, -.03, .86)
+    tip = (-.30, -.34, 1.50)
+    m.tube(hand, tip, .02, .052, "wood_pale", "forearm.R", 10, "round")
+    m.cyl((hand[0], hand[1] + .005, hand[2] - .01), (hand[0], hand[1] - .01, hand[2] + .06), .026, "polymer", "forearm.R", sides=10)  # tape grip
+    for t in (.55, .7, .85):
+        p = [hand[i] + (tip[i] - hand[i]) * t for i in range(3)]
+        m.ball(p, .045 + .006 * t, "wood", "forearm.R", scale=(1, 1, .25), sub=1)
+    k = 1.0
+    a = rig("tung", m, [(n, Vector(h), Vector(t), par) for n, h, t, par in humanoid_bones(w)])
+    humanoid_anims(a, False)
+    save("tung")
+
 # ---------------------------------------------------------------- gibs (Super Shotgun)
 def build_gibs():
     random.seed(7)
@@ -1445,6 +1490,7 @@ if __name__ == "__main__":
     build_infected("infected")
     build_infected("brute", heavy=True)
     build_mite()
+    build_tung()
     build_pistol(); build_smg(); build_hk433(); build_ssg(); build_shotgun(); build_arc(); build_tether(); build_wrench()
     build_props()
     build_gibs()

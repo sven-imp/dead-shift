@@ -90,7 +90,7 @@ down the flashlight, Back inspect, Share grenade, Start pause. The menus are sti
   anything standing in it. From round 3 a rare wooden infected, Tung Tung Tung Sahur, drums its way in.
   (Tung Tung Tung Sahur is an internet meme. It was added as a funny joke, on purpose, and it is also
   mentioned in the in-game Credits.)
-  The double-barrelled Super Shotgun is a reference to the classic Doom one (also in the Credits): it
+  The double-barrelled Super Shotgun is a reference to the one in Doom II (also in the Credits): it
   fires both barrels at once, reloads by itself when empty, and gibs infected at close range.
 - Dead infected and mites become physics ragdolls (Jolt) and bleed onto the street;
   explosions throw them around.

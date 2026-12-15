@@ -32,6 +32,8 @@ var _cross: Control
 var menu: GameMenu
 var _game_ui: Control
 var _banner_t := 0.0
+var _sub: Label
+var _sub_t := 0.0
 var _marker_t := 0.0
 var _hurt_t := 0.0
 
@@ -121,6 +123,7 @@ func _ready() -> void:
 	_weapon = _label(20, Color(0.8, 0.85, 0.85), Control.PRESET_BOTTOM_RIGHT, Vector2(-530, -112), HORIZONTAL_ALIGNMENT_RIGHT)
 	_prompt = _label(22, Color(0.98, 0.96, 0.85), Control.PRESET_CENTER, Vector2(-450, 90), HORIZONTAL_ALIGNMENT_CENTER, 900)
 	_banner = _label(40, Color.WHITE, Control.PRESET_CENTER_TOP, Vector2(-450, 110), HORIZONTAL_ALIGNMENT_CENTER, 900)
+	_sub = _label(24, Color(0.9, 0.62, 0.55), Control.PRESET_CENTER_BOTTOM, Vector2(-450, -190), HORIZONTAL_ALIGNMENT_CENTER, 900)
 	_status = _label(20, Color(0.95, 0.9, 0.7), Control.PRESET_TOP_LEFT, Vector2(28, 20))
 	_fps_hint = _label(16, Color(0.7, 0.75, 0.75), Control.PRESET_TOP_RIGHT, Vector2(-420, 20), HORIZONTAL_ALIGNMENT_RIGHT, 390)
 	menu = GameMenu.new()
@@ -144,6 +147,11 @@ func banner(text: String, color := Color.WHITE, time := 2.5) -> void:
 	_banner.add_theme_color_override("font_color", color)
 	_banner_t = time
 
+## A line of speech, small, near the bottom of the screen.
+func subtitle(text: String, time := 3.5) -> void:
+	_sub.text = text
+	_sub_t = time
+
 func hitmarker(kill: bool) -> void:
 	_marker.visible = true
 	_marker.add_theme_color_override("font_color", Color(1, 0.25, 0.2) if kill else Color.WHITE)
@@ -156,6 +164,8 @@ func _process(delta: float) -> void:
 	var p = game.player
 	_banner_t -= delta
 	_banner.modulate.a = clampf(_banner_t, 0, 1)
+	_sub_t -= delta
+	_sub.modulate.a = clampf(_sub_t, 0, 1)
 	_marker_t -= delta
 	_marker.visible = _marker_t > 0
 	_hurt_t = maxf(0, _hurt_t - delta)
