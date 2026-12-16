@@ -69,6 +69,7 @@ const MUZZLE_TIP := {"pistol": Vector3(0, 0.037, -0.205), "smg": Vector3(0, 0.02
 	"shotgun": Vector3(0, 0.045, -0.674), "ssg": Vector3(0, 0.043, -0.646), "arc": Vector3(0, 0.031, -0.467)}
 # how far below the camera the gun sits when its sights line up with the eye (metres)
 const ADS_POS := {"pistol": 0.066, "smg": 0.060, "hk433": 0.064, "shotgun": 0.070, "ssg": 0.068, "arc": 0.062}
+const MUZZLE_TIME := 0.09
 const MUZZLE_SIZE := {"pistol": 0.17, "smg": 0.22, "hk433": 0.25, "shotgun": 0.38, "ssg": 0.52, "arc": 0.34}
 var _hum: AudioStreamPlayer
 var _invuln := 0.0
@@ -415,8 +416,11 @@ func _physics_process(delta: float) -> void:
 	_invuln = maxf(0.0, _invuln - delta)
 	_cool = maxf(0.0, _cool - delta)
 	_flash_t -= delta
-	_flash.light_energy = 3.0 if _flash_t > 0 else 0.0
+	var flash_age := clampf(1.0 - _flash_t / MUZZLE_TIME, 0.0, 1.0)
+	_flash.light_energy = (4.0 * (1.0 - flash_age) * randf_range(0.8, 1.15)) if _flash_t > 0 else 0.0
 	_muzzle.visible = _flash_t > 0 and mode == "gun"
+	if _muzzle.visible:
+		(_muzzle.material_override as ShaderMaterial).set_shader_parameter("age", flash_age)
 	body.visible = not down
 	if down:
 		camera.position.y = lerpf(camera.position.y, 0.35, delta * 4)
@@ -613,7 +617,7 @@ func fire() -> void:
 	Sfx.play(d.sound, -3.0 + 3.0 * (barrels - 1), randf_range(0.95, 1.05) * (0.85 if w.upgraded else 1.0) * (0.9 if barrels > 1 else 1.0))
 	if d.has("shells"):
 		_cues = [[0.31, "pump_back"], [0.55, "pump_forward"]]
-	_flash_t = 0.07
+	_flash_t = MUZZLE_TIME
 	var mc: Color = Color(0.3, 1.0, 0.4) if w.id == "arc" else (Color(0.4, 0.7, 1.0) if w.upgraded else Color(1.0, 0.7, 0.35))
 	var msize: float = MUZZLE_SIZE.get(w.id, 0.2) * randf_range(0.85, 1.2) * (1.0 + 0.3 * (barrels - 1))
 	_muzzle.scale = Vector3(msize, msize, 1.0)
@@ -621,8 +625,13 @@ func fire() -> void:
 	var mm: ShaderMaterial = _muzzle.material_override
 	mm.set_shader_parameter("color", Vector3(mc.r, mc.g, mc.b))
 	mm.set_shader_parameter("spin", randf() * TAU)
+	mm.set_shader_parameter("seed", randf())
+	mm.set_shader_parameter("age", 0.0)
+	mm.set_shader_parameter("streak", 0.15 if w.id == "pistol" else (0.9 if w.id in ["hk433", "arc"] else 0.5))
 	mm.set_shader_parameter("spikes", 4.0 if w.id == "pistol" else (8.0 if w.id in ["shotgun", "ssg"] else 6.0))
 	_flash.light_color = Color(0.3, 1.0, 0.4) if w.id == "arc" else (Color(0.4, 0.7, 1.0) if w.upgraded else Color(1.0, 0.7, 0.35))
+	var punch: float = {"pistol": 0.3, "smg": 0.45, "hk433": 0.55, "shotgun": 1.0, "ssg": 1.3, "arc": 0.6}.get(w.id, 0.5)
+	game.fx.muzzle(camera.global_transform * _muzzle_point(w.id), -camera.global_transform.basis.z, punch, mc)
 	pitch = clampf(pitch + ((0.06 * barrels) if w.id == "ssg" else (0.035 if w.id == "shotgun" else 0.008)), -1.5, 1.5)
 	var total_hit := false
 	var any_head := false
