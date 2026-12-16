@@ -1486,6 +1486,96 @@ def build_gibs():
         if i != 1: m.cyl((.0, .0, .0), (.06, .03, .1), .012, "bone", sides=6)
         static("gib_meat%d" % i, m)
 
+def build_gibs_special():
+    """Gibs for the armoured brute (steel plates and a big torso) and for Tung Tung Tung Sahur (splintered wood)."""
+    random.seed(31)
+    # ---- brute
+    reset(); m = Mesh()                                   # torso with the riot plate still bolted on
+    m.box((0, .04, 0), (.52, .2, .46), "shirt", bevel=.03, taper=.92)
+    m.box((0, -.13, .02), (.46, .06, .40), "gunmetal", bevel=.02)
+    m.box((0, -.17, .08), (.24, .03, .06), "yellow")
+    m.ball((.13, -.1, -.1), .11, "blood", scale=(1, .6, 1), sub=2, jitter=.18)           # the torn corner
+    for z in (-.14, -.07, 0):
+        m.tube((-.25, -.05, z), (-.05, -.15, z + .02), .018, .013, "bone", sides=6)
+    m.cyl((0, .09, -.22), (0, .09, .24), .03, "bone", sides=8)
+    for k in range(4):
+        m.tube((random.uniform(-.12, .12), -.1, -.2), (random.uniform(-.16, .16), -.2 - k * .02, -.38 - k * .05), .04, .03, "blood", sides=7, jitter=.2)
+    static("gib_b_torso", m)
+    reset(); m = Mesh()                                   # helmet-and-face half
+    m.ball((0, 0, 0), .15, "skin", scale=(.95, 1, 1.05), sub=3, jitter=.04)
+    m.box((0, -.04, .12), (.27, .27, .09), "gunmetal", bevel=.02)
+    m.box((0, -.17, .02), (.2, .03, .06), "gunmetal")
+    m.ball((.05, -.1, -.02), .05, "blood", scale=(1.2, .7, 1), sub=2, jitter=.2)
+    m.ball((-.055, -.14, .03), .02, "eye", sub=1)
+    m.tube((0, .02, -.13), (0, .05, -.26), .06, .04, "blood", sides=8, jitter=.25)
+    static("gib_b_head", m)
+    reset(); m = Mesh()                                   # arm with a rusty pauldron
+    m.tube((0, 0, .24), (0, 0, 0), .08, .065, "shirt", sides=9, jitter=.03)
+    m.tube((0, 0, 0), (0, 0, -.26), .065, .05, "skin", sides=9, jitter=.04)
+    m.ball((0, 0, -.33), .075, "skin", scale=(1, .6, 1.1), sub=2)
+    m.box((0, 0, .2), (.2, .2, .08), "rust", rot=(0, 18, 0), bevel=.02)
+    m.cyl((0, 0, .24), (0, 0, .36), .02, "bone", sides=7)
+    m.ball((0, 0, .26), .08, "blood", scale=(1, 1, .45), sub=2, jitter=.15)
+    static("gib_b_arm", m)
+    reset(); m = Mesh()                                   # leg with a steel shin guard
+    m.tube((0, 0, .32), (0, 0, -.12), .1, .075, "pants", sides=9, jitter=.04)
+    m.tube((0, 0, -.12), (0, 0, -.38), .075, .06, "pants", sides=9, jitter=.04)
+    m.box((0, -.07, -.25), (.14, .05, .28), "gunmetal", bevel=.015)
+    m.box((0, -.05, -.46), (.12, .26, .11), "boot", bevel=.02)
+    m.cyl((0, 0, .3), (0, 0, .44), .024, "bone", sides=7)
+    m.ball((0, 0, .32), .1, "blood", scale=(1, 1, .45), sub=2, jitter=.15)
+    static("gib_b_leg", m)
+    for i in range(2):                                    # bent plates of armour
+        reset(); m = Mesh()
+        m.box((0, 0, 0), (.22 + i * .08, .02, .17 + i * .06), "gunmetal", rot=(10 * i, 0, 14), bevel=.006)
+        m.box((.03, .0, .0), (.07, .022, .07), "yellow" if i == 0 else "rust", rot=(0, 0, 14))
+        static("gib_plate%d" % i, m)
+    # ---- tung tung tung sahur
+    reset(); m = Mesh()                                   # a log section: split open, pale inside with rings
+    m.cyl((0, 0, -.17), (0, 0, .17), .19, "wood_pale", sides=14)
+    for r in (.06, .11, .16):
+        m.cyl((0, 0, .171), (0, 0, .176), r + .008, "wood", sides=14)
+        m.cyl((0, 0, .1715), (0, 0, .1765), r - .004, "wood_pale", sides=14)
+    for k in range(7):                                    # jagged splinters round the break
+        a = k / 7 * 6.28
+        m.tube((math.cos(a) * .15, math.sin(a) * .15, -.17), (math.cos(a) * .12, math.sin(a) * .12, -.34 - random.random() * .08), .03, .002, "wood", sides=4, caps="flat", smooth=False)
+    static("gib_t_torso", m)
+    reset(); m = Mesh()                                   # the face, still staring
+    m.cyl((0, -.13, 0), (0, .14, 0), .185, "wood_pale", sides=18)
+    m.cyl((0, -.135, 0), (0, -.125, 0), .15, "wood", sides=18)
+    for x in (-.065, .065):
+        m.ball((x, -.14, .04), .05, "white", scale=(1, .45, 1.25), sub=2)
+        m.ball((x * 1.1, -.16, .04), .022, "polymer", scale=(1, .5, 1.2), sub=1)
+    m.box((0, -.14, -.06), (.10, .02, .028), "polymer")
+    m.box((0, -.14, .095), (.17, .02, .02), "polymer", rot=(0, 0, 8))
+    for k in range(5):
+        a = k / 5 * 6.28
+        m.tube((math.cos(a) * .12, .14, math.sin(a) * .12), (math.cos(a) * .1, .22 + random.random() * .05, math.sin(a) * .1), .025, .002, "wood", sides=4, caps="flat", smooth=False)
+    static("gib_t_head", m)
+    reset(); m = Mesh()                                   # stick arm, snapped, with the fist
+    m.tube((0, 0, .2), (0, 0, -.12), .042, .035, "wood", sides=8, jitter=.03)
+    m.ball((0, 0, -.17), .05, "wood_pale", sub=2)
+    m.tube((0, 0, .19), (.02, 0, .27), .03, .002, "wood_pale", sides=4, caps="flat", smooth=False)
+    static("gib_t_arm", m)
+    reset(); m = Mesh()                                   # stick leg with a sneaker
+    m.tube((0, 0, .3), (0, 0, -.2), .052, .042, "wood", sides=8, jitter=.03)
+    m.box((0, -.05, -.28), (.12, .26, .11), "white", bevel=.03)
+    m.box((0, -.05, -.31), (.125, .265, .03), "polymer")
+    m.tube((0, 0, .29), (-.02, 0, .38), .035, .002, "wood_pale", sides=4, caps="flat", smooth=False)
+    static("gib_t_leg", m)
+    reset(); m = Mesh()                                   # the bat, snapped in half
+    m.tube((0, 0, -.28), (0, 0, .28), .03, .05, "wood_pale", sides=10, caps="flat", smooth=True)
+    m.cyl((0, 0, -.28), (0, 0, -.14), .032, "polymer", sides=10)
+    for k in range(5):
+        a = k / 5 * 6.28
+        m.tube((math.cos(a) * .04, math.sin(a) * .04, .28), (math.cos(a) * .03, math.sin(a) * .03, .36), .018, .002, "wood", sides=4, caps="flat", smooth=False)
+    static("gib_t_bat", m)
+    for i in range(2):                                    # loose splinters
+        reset(); m = Mesh()
+        m.tube((0, 0, -.14 - i * .03), (0, 0, .14 + i * .03), .035, .003, "wood_pale", sides=4, caps="flat", smooth=False)
+        m.box((.01, 0, 0), (.04, .015, .1), "wood", rot=(0, 0, 10 * i))
+        static("gib_splinter%d" % i, m)
+
 if __name__ == "__main__":
     build_infected("infected")
     build_infected("brute", heavy=True)
@@ -1494,5 +1584,6 @@ if __name__ == "__main__":
     build_pistol(); build_smg(); build_hk433(); build_ssg(); build_shotgun(); build_arc(); build_tether(); build_wrench()
     build_props()
     build_gibs()
+    build_gibs_special()
     build_pipe()
     build_player()

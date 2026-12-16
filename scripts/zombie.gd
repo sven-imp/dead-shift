@@ -502,6 +502,20 @@ const GIBS := [
 	["gib_leg", Vector3(.12, .8, .12), 1.2], ["gib_leg", Vector3(.12, .8, .12), 1.2],
 	["gib_meat0", Vector3(.2, .18, .18), 0.4], ["gib_meat1", Vector3(.22, .2, .2), 0.4], ["gib_meat2", Vector3(.26, .24, .24), 0.5],
 	["gib_meat0", Vector3(.2, .18, .18), 0.4], ["gib_meat2", Vector3(.26, .24, .24), 0.5]]
+# the armoured brute: bigger meat, and bent plates of riot armour
+const BRUTE_GIBS := [
+	["gib_b_torso", Vector3(.52, .46, .22), 3.0], ["gib_b_head", Vector3(.3, .3, .3), 1.4],
+	["gib_b_arm", Vector3(.2, .7, .2), 1.4], ["gib_b_arm", Vector3(.2, .7, .2), 1.4],
+	["gib_b_leg", Vector3(.2, .9, .2), 1.8], ["gib_b_leg", Vector3(.2, .9, .2), 1.8],
+	["gib_plate0", Vector3(.22, .17, .03), 0.7], ["gib_plate1", Vector3(.3, .23, .03), 0.8], ["gib_plate0", Vector3(.22, .17, .03), 0.7],
+	["gib_meat1", Vector3(.22, .2, .2), 0.5], ["gib_meat2", Vector3(.26, .24, .24), 0.6], ["gib_meat0", Vector3(.2, .18, .18), 0.5]]
+# Tung Tung Tung Sahur is wood all the way through: logs, sticks, the snapped bat and splinters
+const TUNG_GIBS := [
+	["gib_t_torso", Vector3(.38, .34, .38), 1.6], ["gib_t_torso", Vector3(.38, .34, .38), 1.2], ["gib_t_head", Vector3(.37, .27, .37), 1.0],
+	["gib_t_arm", Vector3(.1, .5, .1), 0.5], ["gib_t_arm", Vector3(.1, .5, .1), 0.5],
+	["gib_t_leg", Vector3(.12, .7, .12), 0.8], ["gib_t_leg", Vector3(.12, .7, .12), 0.8],
+	["gib_t_bat", Vector3(.1, .6, .1), 0.7], ["gib_t_bat", Vector3(.1, .6, .1), 0.5],
+	["gib_splinter0", Vector3(.06, .3, .06), 0.1], ["gib_splinter1", Vector3(.06, .34, .06), 0.1], ["gib_splinter0", Vector3(.06, .3, .06), 0.1]]
 
 func _gib(direction: Vector3) -> void:
 	_model.visible = false
@@ -509,15 +523,22 @@ func _gib(direction: Vector3) -> void:
 		_flames.queue_free()
 	var origin := global_position + Vector3(0, center_height(), 0)
 	var flat := Vector3(direction.x, 0, direction.z).normalized()
-	game.fx.blood(origin, direction, true)
-	game.fx.blood(origin, -direction + Vector3(0, 0.5, 0), true)
-	game.fx.blood(origin + Vector3(0, 0.4, 0), Vector3.UP, true)
-	game.fx.pool(global_position, 2.2 if kind != "brute" else 3.0)
-	Sfx.play_at("hit", origin, 2.0, 0.6)
-	Sfx.play_at("zdie", origin, 0.0, 0.55)
-	var scale_k := 1.35 if kind == "brute" else (0.5 if kind == "mite" else 1.0)
+	if tung:
+		game.fx.wood_chips(origin, direction)
+		Sfx.play_at("board_break", origin, 3.0, 0.8)
+		Sfx.play_at("tung", origin, 2.0, 0.6)
+	else:
+		game.fx.blood(origin, direction, true)
+		game.fx.blood(origin, -direction + Vector3(0, 0.5, 0), true)
+		game.fx.blood(origin + Vector3(0, 0.4, 0), Vector3.UP, true)
+		game.fx.pool(global_position, 2.2 if kind != "brute" else 3.0)
+		Sfx.play_at("hit", origin, 2.0, 0.6)
+		Sfx.play_at("zdie", origin, 0.0, 0.55)
+		if kind == "brute":
+			Sfx.play_at("clank", origin, 2.0, 0.7)
+	var scale_k := 0.5 if kind == "mite" else 1.0
 	var chunks: Array[RigidBody3D] = []
-	for g in GIBS:
+	for g in (TUNG_GIBS if tung else (BRUTE_GIBS if kind == "brute" else GIBS)):
 		if kind == "mite" and chunks.size() >= 3:
 			break
 		var rb := RigidBody3D.new()
@@ -547,16 +568,20 @@ func _gib(direction: Vector3) -> void:
 			if splat[0] or not is_instance_valid(rb):
 				return
 			splat[0] = true
+			if tung:
+				game.fx.wood_chips(rb.global_position, Vector3.UP, false)
+				Sfx.play_at("tung", rb.global_position, -10.0, randf_range(0.8, 1.2))
+				return
 			game.fx.blood(rb.global_position, Vector3.UP, false)
 			game.fx.pool(rb.global_position + Vector3(0, -0.05, 0), 0.7 if g[2] > 1.0 else 0.4)
-			Sfx.play_at("hit", rb.global_position, -8.0, randf_range(0.5, 0.7)))
+			Sfx.play_at("clank" if str(g[0]).begins_with("gib_plate") or str(g[0]).begins_with("gib_b_") else "hit", rb.global_position, -8.0, randf_range(0.5, 0.7)))
 		chunks.append(rb)
 	# the big pieces trail blood while they fly
 	var drip := create_tween().set_loops(5)
 	drip.tween_interval(0.12)
 	drip.tween_callback(func():
 		for rb in chunks:
-			if is_instance_valid(rb) and rb.mass > 0.7 and rb.linear_velocity.length() > 2.0:
+			if not tung and is_instance_valid(rb) and rb.mass > 0.7 and rb.linear_velocity.length() > 2.0:
 				game.fx.blood(rb.global_position, -rb.linear_velocity.normalized(), false))
 	var tw := create_tween()
 	tw.tween_interval(10.0)

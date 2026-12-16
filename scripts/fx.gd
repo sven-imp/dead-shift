@@ -138,6 +138,24 @@ func blood(pos: Vector3, direction: Vector3, big: bool) -> void:
 		if floor_hit:
 			mark(floor_hit.position, floor_hit.normal, randf_range(0.3, 0.65), dark)
 
+## Pale splinters and a puff of sawdust, for anything wooden that breaks.
+func wood_chips(pos: Vector3, direction: Vector3, big := true) -> void:
+	var dir := direction.normalized() if direction.length() > 0.1 else Vector3.UP
+	var chip := _mat("soft", Color(0.62, 0.42, 0.2), true, false, false)
+	burst(pos, chip, 36 if big else 10, 0.8, {"dir": dir, "spread": 40.0, "speed": [1.5, 6.0], "size": 0.07, "grow": [1.0, 0.8],
+		"colors": [Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)]})
+	burst(pos, _mat("soft", Color(0.72, 0.55, 0.32), true), 8 if big else 3, 0.7, {"dir": Vector3.UP, "spread": 80.0, "speed": [0.2, 1.2],
+		"gravity": Vector3(0, -0.6, 0), "size": 0.5, "grow": [0.5, 1.8], "colors": [Color(1, 1, 1, 0.5), Color(1, 1, 1, 0)]})
+
+## Hot sparks and a wisp of smoke thrown from a muzzle (world position), along the barrel direction.
+func muzzle(pos: Vector3, dir: Vector3, strength: float, color: Color) -> void:
+	var hot := _mat("soft", color.lerp(Color.WHITE, 0.35), true, true)
+	burst(pos, hot, int(5 + 9 * strength), 0.28, {"dir": dir, "spread": 22.0, "speed": [3.0, 9.0 * (0.6 + strength * 0.5)], "size": 0.028,
+		"grow": [1.0, 0.3], "gravity": Vector3(0, -4.0, 0), "colors": [Color.WHITE, Color(1, 0.7, 0.3, 1), Color(1, 0.3, 0.05, 0)]})
+	burst(pos, _mat("soft", Color(0.55, 0.55, 0.55), true), 3 + int(3 * strength), 0.9, {"dir": dir + Vector3(0, 0.4, 0), "spread": 35.0, "speed": [0.3, 1.5],
+		"gravity": Vector3(0, 0.25, 0), "size": 0.3 * (0.6 + strength), "grow": [0.4, 2.0], "damping": 1.5,
+		"colors": [Color(1, 1, 1, 0.28), Color(1, 1, 1, 0)]})
+
 ## The slowly spreading puddle under a corpse.
 func pool(pos: Vector3, size: float) -> void:
 	var hit := _ray(pos + Vector3(0, 0.5, 0), pos + Vector3(0, -2.0, 0))
