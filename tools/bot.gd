@@ -80,13 +80,16 @@ func _run() -> void:
 	check("key skips intro", ended[0] == 2 and not game.running)
 
 	var menu: GameMenu = game.hud.menu
-	check("title menu", menu.visible and menu.entries() == ["CLOCK IN", "OPTIONS", "CONTROLS", "CREDITS", "QUIT"], str(menu.entries()))
+	check("title menu", menu.visible and menu.entries() == ["CLOCK IN", "OPTIONS", "CONTROLS", "ARCHIVE", "CREDITS", "QUIT"], str(menu.entries()))
 	check("title has a live scene", game.menu_scene != null and game.menu_scene.camera.current and not game.player.visible)
 	menu.entry("OPTIONS").pressed.emit()
 	var opened := menu.window_open()
 	menu.close_window()
 	menu.entry("CONTROLS").pressed.emit()
 	check("menu windows open and close", opened and menu.window_open())
+	menu.close_window()
+	menu.entry("ARCHIVE").pressed.emit()
+	check("archive window opens", menu.window_open())
 	menu.close_window()
 	menu.entry("CLOCK IN").pressed.emit()
 	var p = game.player
@@ -779,6 +782,45 @@ func foley_and_body() -> void:
 	tz.damage(1e9, "bullet", false, Vector3(1, 0, 0))
 	check("tung tung tung sahur splinters into wood gibs", tz.dead and game.world.get_child_count() >= tk + 10 and not tz._model.visible)
 	check("muzzle shader has an age and seed", (load("res://shaders/muzzle.gdshader") as Shader).get_shader_uniform_list().any(func(u): return u.name == "age") and ResourceLoader.exists("res://models/gib_t_bat.glb"))
+	# brute armour and tung's brawl
+	var ba: Zombie = Zombie.new()
+	ba.setup(game, "brute", 1, win)
+	game.world.add_child(ba)
+	ba.global_position = Vector3(110, 0, 90)
+	ba.rotation.y = 0.0
+	var hp0 := ba.health
+	ba.damage(100.0, "bullet", false, Vector3(0, 0, -1))      # shot in the face
+	var front := hp0 - ba.health
+	hp0 = ba.health
+	ba.damage(100.0, "bullet", false, Vector3(0, 0, 1))       # shot in the back
+	var back := hp0 - ba.health
+	ba._dazed = true
+	hp0 = ba.health
+	ba.damage(100.0, "bullet", false, Vector3(0, 0, 1))
+	var dazed := hp0 - ba.health
+	check("brute armour turns frontal bullets and wall-dazed brutes take more", is_equal_approx(front, 60.0) and is_equal_approx(back, 100.0) and is_equal_approx(dazed, 160.0), "%s %s %s" % [front, back, dazed])
+	ba.queue_free()
+	var tv: Zombie = Zombie.new()
+	tv.setup(game, "infected", 1, win)
+	game.world.add_child(tv)
+	tv.global_position = Vector3(115, 0, 90)
+	var tb: Zombie = Zombie.new()
+	tb.setup(game, "infected", 1, win)
+	tb.tung = true
+	game.world.add_child(tb)
+	tb.global_position = Vector3(116.0, 0, 90)
+	tb._t_mode = "brawl"
+	tb._t_target = tv
+	tb._t_t = 6.0
+	var tv_hp := tv.health
+	tb._tung_brawl(0.016)
+	tb._tung_brawl(0.5)
+	check("tung tung tung sahur bonks zombies in a brawl", tv.health < tv_hp and tb._t_hits == 1)
+	tv.queue_free()
+	tb.queue_free()
+	Lore.unlocked.erase("brute")
+	Lore.unlock(game, "brute")
+	check("lore unlocks", Lore.is_unlocked("brute") and Lore.ENTRIES.size() == 9)
 	fz.free()
 	gibz.queue_free()
 	check("controller bindings", InputMap.action_get_events("fire").any(func(e): return e is InputEventJoypadMotion)

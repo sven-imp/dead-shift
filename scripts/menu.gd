@@ -23,6 +23,9 @@ static func load_settings() -> void:
 	fov = clampf(float(cfg.get_value("options", "fov", fov)), 55.0, 148.0)
 	fullscreen = bool(cfg.get_value("options", "fullscreen", fullscreen))
 	HUD.quality = clampi(int(cfg.get_value("options", "quality", HUD.quality)), 0, 2)
+	for id in cfg.get_value("lore", "unlocked", []):
+		if not Lore.unlocked.has(str(id)):
+			Lore.unlocked.append(str(id))
 
 static func save_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -31,6 +34,7 @@ static func save_settings() -> void:
 	cfg.set_value("options", "fov", fov)
 	cfg.set_value("options", "fullscreen", fullscreen)
 	cfg.set_value("options", "quality", HUD.quality)
+	cfg.set_value("lore", "unlocked", Lore.unlocked)
 	cfg.save(SETTINGS)
 
 static func apply_fullscreen() -> void:
@@ -160,6 +164,7 @@ func open(p_mode: String, summary := "") -> void:
 		"over": _list.add_child(_entry("TRY AGAIN", func(): game.restart(true)))
 	_list.add_child(_entry("OPTIONS", show_options))
 	_list.add_child(_entry("CONTROLS", show_controls))
+	_list.add_child(_entry("ARCHIVE", show_archive))
 	_list.add_child(_entry("CREDITS", show_credits))
 	if mode != "title":
 		_list.add_child(_entry("MAIN MENU", func(): game.restart(false)))
@@ -287,6 +292,32 @@ func show_credits() -> void:
 		grid.add_child(_label(row[1], 22, PALE))
 	_window_body.add_child(grid)
 	_window_body.add_child(_label("Thanks for playing.", 22, Color(0.75, 0.73, 0.68)))
+
+## The lore the player has found so far; entries still to find show only a hint.
+func show_archive() -> void:
+	_show_window("ARCHIVE")
+	var body := _label("", 21, PALE)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size = Vector2(600, 0)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(620, 250)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.add_child(body)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 6)
+	var show := func(e: Array):
+		body.text = e[2] if Lore.is_unlocked(e[0]) else "Not found yet.\n\nHow: %s" % e[3]
+	for e in Lore.ENTRIES:
+		var b := Button.new()
+		b.text = e[1] if Lore.is_unlocked(e[0]) else "???"
+		b.add_theme_font_size_override("font_size", 18)
+		b.pressed.connect(show.bind(e))
+		row.add_child(b)
+	_window_body.add_child(_label("%d of %d entries found" % [Lore.unlocked.size(), Lore.ENTRIES.size()], 20, ORANGE))
+	_window_body.add_child(row)
+	_window_body.add_child(scroll)
+	show.call(Lore.ENTRIES[0])
 
 func show_controls() -> void:
 	_show_window("CONTROLS")

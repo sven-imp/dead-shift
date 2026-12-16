@@ -43,7 +43,7 @@ Software:
 ## Graphics
 PBR materials (normal and roughness maps) and custom shaders: rain puddles,
 flowing water, pulsing parasite growths, plasma, burn-away deaths, a cloudy sky and a screen
-post-process. The field of view (55-100) is a slider in Options; the weapon keeps its own. Uses the Forward+ renderer, with an automatic OpenGL fallback.
+post-process. The field of view (55-148) is a slider in Options; the weapon keeps its own. Uses the Forward+ renderer, with an automatic OpenGL fallback.
 Graphics quality (Low, Medium, High) is an option in the pause menu. The first launch picks Low on integrated graphics or the OpenGL fallback and Medium on a discrete GPU. Low renders at 75% scale without shadows or screen effects; Medium adds SSAO, shadows and FXAA; High adds volumetric fog, SSIL, reflections and MSAA.
 
 ## Intro
@@ -53,6 +53,16 @@ the studio card is `STUDIO` in `scripts/intro.gd`; a second card names the engin
 ## Menu
 Options (mouse, field of view, volume, graphics, full screen / F11) are saved to
 `user://settings.cfg`; Credits is in the menu.
+
+**Archive** (menu) is the game's lore: nine entries, found by playing (first infected, a mite, a brute,
+Tung Tung Tung Sahur, rounds 3, 5 and 10). Which ones you have found is saved in the same file.
+
+## Enemies
+- **Infected**: shamble until they see, hear or are hurt by you, then hunt. They sometimes fight the parasite and beg.
+- **Brute**: paws the ground, then charges in a straight line. Sidestep it; if it hits a wall it is dazed and takes
+  extra damage. Front plates shrug off bullets (back and head do not); enrages below 40% health.
+- **Tung Tung Tung Sahur**: keeps out of reach, circles and drums, dodges when you line him up, fakes charges
+  and now and then really swings. Sometimes he bonks a zombie instead.
 
 The title screen plays over a live view of the plaza. Options and controls are there
 and in the pause menu.
