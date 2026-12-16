@@ -37,6 +37,26 @@ var _alert := 0.0           # the beat it takes to stop and stare when it notice
 var _inside_for := 0.0
 var _sep := Vector3.ZERO
 var _sep_t := 0.0
+# the brute's own brain: it charges, and hurts itself on walls
+var _b_state := ""          # "", windup, charge, stun
+var _b_t := 0.0
+var _b_cd := randf_range(2.5, 5.0)
+var _b_dir := Vector3.FORWARD
+var _b_hit := false
+var _dazed := false         # slammed into a wall: soft for a moment
+var _enraged := false
+# Tung Tung Tung Sahur's brain: stay out of reach, drum, dodge, fake charges, and now and then bonk a zombie
+var _t_mode := "taunt"      # taunt, bait, strike, retreat, brawl
+var _t_t := randf_range(3.0, 6.0)
+var _t_side := 1.0
+var _t_flip := 3.0
+var _t_line := randf_range(5.5, 8.0)
+var _t_dodge := 0.0
+var _t_dodge_cd := 0.0
+var _t_dodge_dir := Vector3.ZERO
+var _t_swing := -1.0
+var _t_hits := 0
+var _t_target: Zombie
 
 func setup(p_game, p_kind: String, round_num: int, p_barrier: Barrier) -> void:
 	game = p_game
@@ -176,6 +196,8 @@ func _face(dir: Vector3, delta: float) -> void:
 # The zombie brain: walk toward the player, repeat. It has never needed a second step.
 func _physics_process(delta: float) -> void:
 	_scream -= delta
+	if kind == "mite" and not dead:
+		Lore.unlock(game, "parasite")
 	if _burn > 0.0 and not dead:
 		_burn -= delta
 		damage(maxf(45.0, max_health * 0.07) * delta * (0.35 if kind == "brute" else 1.0), "fire", false, Vector3.ZERO)
@@ -329,6 +351,10 @@ func _chase(delta: float) -> void:
 		if _anim.current_animation != "idle" and _anim.has_animation("idle"):
 			_anim.play("idle", 0.15)
 		return
+	if kind == "brute" and _brute_ai(delta, to, dist):
+		return
+	if tung and _tung_ai(delta, to, dist):
+		return
 	_try_attack(delta, reach)
 	_repath -= delta
 	if _repath <= 0:
@@ -373,6 +399,232 @@ func _chase(delta: float) -> void:
 			_play_move()
 	elif _swing < 0.0 and not _anim.is_playing():
 		_play_move()
+
+## Move along a flat direction at a speed, with gravity and a little crowd separation.
+func _drive(dir: Vector3, sp: float, delta: float) -> void:
+	dir.y = 0
+	if dir.length() > 0.01:
+		dir = (dir.normalized() + _separation(delta) * 0.5).normalized()
+	velocity.x = dir.x * sp
+	velocity.z = dir.z * sp
+	velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
+	move_and_slide()
+
+func _anim_is(clip: String, spd := 1.0) -> void:
+	if _anim.has_animation(clip) and _anim.current_animation != clip:
+		_anim.play(clip, 0.15, spd)
+
+## The brute does not just walk. From a distance, with a clear run at you, it stops, paws the ground and then
+## charges in a straight line it hardly steers. Dodge it. If it hits a wall it dazes itself and takes more damage.
+## Hurt badly, it goes into a rage and gets faster. Its armour also shrugs off bullets that hit the front.
+func _brute_ai(delta: float, to: Vector3, dist: float) -> bool:
+	var player = game.player
+	if not _enraged and health < max_health * 0.4:
+		_enraged = true
+		speed *= 1.3
+		_alert = 1.1
+		_b_state = ""
+		_b_cd = 0.8
+		Sfx.play_at("zdie", global_position + Vector3(0, 1.5, 0), 4.0, 0.4)
+		player.shake(0.5)
+		return true
+	_b_cd -= delta
+	match _b_state:
+		"windup":
+			_b_t -= delta
+			_face(to, delta)
+			_drive(Vector3.ZERO, 0.0, delta)
+			_anim_is("idle", 1.4)
+			if _b_t <= 0.0:
+				_b_state = "charge"
+				_b_t = 1.9
+				_b_dir = to.normalized()
+				_b_hit = false
+				Sfx.play_at("zattack", global_position + Vector3(0, 1.5, 0), 4.0, 0.5)
+			return true
+		"charge":
+			_b_t -= delta
+			_b_dir = _b_dir.slerp(to.normalized(), minf(1.0, delta * 0.6)).normalized()
+			rotation.y = lerp_angle(rotation.y, atan2(_b_dir.x, _b_dir.z), minf(1.0, delta * 6.0))
+			_anim_is("run", 1.1)
+			_drive(_b_dir, 7.2, delta)
+			for i in get_slide_collision_count():
+				var c = get_slide_collision(i).get_collider()
+				if c is PhysProp and not c.held:
+					c.apply_central_impulse(_b_dir * 90.0 * delta * 60.0)
+				elif c is StaticBody3D or c is CSGShape3D or c is GridMap:
+					if absf(get_slide_collision(i).get_normal().y) < 0.5:
+						_b_state = "stun"
+						_b_t = 1.9
+						_dazed = true
+						player.shake(clampf(1.2 - dist / 25.0, 0.2, 0.8))
+						Sfx.play_at("clank", global_position + Vector3(0, 1.2, 0), 5.0, 0.6)
+						Sfx.play_at("zdie", global_position + Vector3(0, 1.4, 0), 0.0, 0.5)
+						return true
+			if not _b_hit and dist < 1.8 and absf(player.global_position.y - global_position.y) < 1.5 and not player.down:
+				_b_hit = true
+				player.hurt(75.0, global_position)
+				player.velocity += _b_dir * 11.0
+				player.velocity.y = 3.5
+				player.shake(0.9)
+				Sfx.play_at("hit", player.global_position, 4.0, 0.6)
+				_b_state = "stun"      # winded after the hit, not dazed
+				_b_t = 0.9
+			elif _b_t <= 0.0:
+				_b_state = "stun"
+				_b_t = 1.0
+			return true
+		"stun":
+			_b_t -= delta
+			_drive(Vector3.ZERO, 0.0, delta)
+			_anim_is("idle", 0.6 if _dazed else 1.0)
+			if _b_t <= 0.0:
+				_b_state = ""
+				_dazed = false
+				_b_cd = randf_range(5.5, 8.5)
+			return true
+	if _b_cd <= 0.0 and dist > 5.0 and dist < 18.0 and game.level.clear_line(global_position, player.global_position):
+		_b_state = "windup"
+		_b_t = 0.95
+		Sfx.play_at("groan1", global_position + Vector3(0, 1.5, 0), 4.0, 0.5)
+		return true
+	return false
+
+const TUNG_LINES := ["TUNG TUNG TUNG TUNG TUNG TUNG TUNG SAHUR!", "Tung tung tung... too slow.", "Tung. Tung. Tung.",
+	"Tung tung tung (you missed).", "Tung tung tung tung... come closer.", "TUNG TUNG... SAHUR!"]
+
+## Tung Tung Tung Sahur is a menace, not a threat: he stays at a distance, circling and drumming, dodges when you
+## line him up, fakes charges and runs away at the last second, and only now and then really swings. Sometimes he
+## decides a zombie is more fun and bonks that instead. Returns true while it is in charge of movement.
+func _tung_ai(delta: float, to: Vector3, dist: float) -> bool:
+	var player = game.player
+	var seen: bool = dist < 22.0 and game.level.clear_line(global_position, player.global_position)
+	if _t_mode == "brawl":
+		return _tung_brawl(delta)
+	if not seen:
+		_t_mode = "taunt"
+		return false
+	_t_t -= delta
+	_t_dodge -= delta
+	_t_dodge_cd -= delta
+	_t_flip -= delta
+	_beat = minf(_beat, 0.4)
+	var dir := to.normalized()
+	if _t_swing >= 0.0:
+		_t_swing -= delta
+		if _t_swing < 0.0:
+			if _t_mode == "strike" and dist < 2.1 and not player.down:
+				player.hurt(24.0, global_position)
+			_t_mode = "retreat"
+			_t_t = 1.1
+		_face(to, delta)
+		_drive(Vector3.ZERO, 0.0, delta)
+		return true
+	# dodge: when you look right at him and shoot, he steps aside
+	if _t_dodge > 0.0:
+		_drive(_t_dodge_dir, 7.5, delta)
+		_face(to, delta)
+		_anim_is("run", 1.2)
+		return true
+	var look: Vector3 = -player.camera.global_transform.basis.z
+	look.y = 0
+	if _t_dodge_cd <= 0.0 and dist < 16.0 and look.normalized().dot(dir) > 0.985 and Time.get_ticks_msec() / 1000.0 - game.noise_at < 0.35:
+		_t_dodge_cd = randf_range(1.4, 2.4)
+		if randf() < 0.65:
+			_t_dodge = 0.35
+			_t_dodge_dir = dir.cross(Vector3.UP) * (1.0 if randf() < 0.5 else -1.0)
+			return true
+	match _t_mode:
+		"taunt":
+			if _t_flip <= 0.0:
+				_t_flip = randf_range(2.0, 4.0)
+				_t_side = -_t_side
+			var radial := dir * clampf((dist - _t_line) * 0.7, -1.0, 1.0)
+			var tangent := dir.cross(Vector3.UP) * _t_side
+			_drive(tangent * 0.9 + radial, 2.7, delta)
+			_face(to, delta)
+			_anim_is("walk", 1.5)
+			_tung_taunt(dist)
+			if _t_t <= 0.0:
+				_tung_next_move()
+		"bait", "strike":
+			_face(to, delta)
+			_anim_is("run", 1.2)
+			_drive(dir, 5.8 if _t_mode == "bait" else 5.2, delta)
+			if dist < (3.1 if _t_mode == "bait" else 1.5) or _t_t <= 0.0:
+				_t_swing = 0.38
+				_anim.stop()
+				_anim.play("attack", 0.08, 1.1)
+				Sfx.play_at("zattack", global_position + Vector3(0, 1.2, 0), 0.0, 0.8)
+				if _t_mode == "bait" and randf() < 0.5:
+					_tung_taunt(dist, true)
+		"retreat":
+			_face(to, delta)
+			_anim_is("run", 1.3)
+			_drive(-dir + dir.cross(Vector3.UP) * _t_side * 0.5, 5.0, delta)
+			if _t_t <= 0.0 or dist > _t_line + 1.0:
+				_t_mode = "taunt"
+				_t_t = randf_range(5.0, 9.0)
+	return true
+
+func _tung_taunt(dist: float, force := false) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if dist < 20.0 and (force or randf() < delta_chance()) and now - game.taunt_at > 8.0:
+		game.taunt_at = now
+		game.hud.subtitle("Tung Tung Tung Sahur: \"%s\"" % TUNG_LINES[randi() % TUNG_LINES.size()], 2.6)
+
+func delta_chance() -> float:
+	return 0.004     # per physics frame while taunting
+
+## Next thing to do: mostly annoy the player; sometimes pick on a zombie nearby.
+func _tung_next_move() -> void:
+	var prey: Zombie = null
+	var best := 10.0
+	for o in game.alive():
+		if o != self and not o.tung and o.kind != "mite" and not o.dead and o.state == "chase":
+			var d := global_position.distance_to(o.global_position)
+			if d < best and game.level.clear_line(global_position, o.global_position):
+				best = d
+				prey = o
+	if prey and randf() < 0.3:
+		_t_target = prey
+		_t_mode = "brawl"
+		_t_hits = 0
+		_t_t = 6.0
+		return
+	var roll := randf()
+	_t_mode = "bait" if roll < 0.7 else "strike"
+	_t_t = 1.7
+
+func _tung_brawl(delta: float) -> bool:
+	if not is_instance_valid(_t_target) or _t_target.dead or _t_hits >= 3 or _t_t <= 0.0:
+		_t_mode = "taunt"
+		_t_t = randf_range(5.0, 9.0)
+		return false
+	_t_t -= delta
+	var to := _t_target.global_position - global_position
+	to.y = 0
+	var d := to.length()
+	if _t_swing >= 0.0:
+		_t_swing -= delta
+		_face(to, delta)
+		_drive(Vector3.ZERO, 0.0, delta)
+		if _t_swing < 0.0 and d < 2.0 and not _t_target.dead:
+			_t_target.damage(70.0, "tung", false, to.normalized())
+			_t_target._alert = 0.6
+			Sfx.play_at("hit", _t_target.global_position + Vector3(0, 1, 0), 2.0, 0.8)
+			_t_hits += 1
+		return true
+	_face(to, delta)
+	if d > 1.5:
+		_anim_is("run", 1.1)
+		_drive(to.normalized(), 4.4, delta)
+	else:
+		_t_swing = 0.38
+		_anim.stop()
+		_anim.play("attack", 0.08, 1.1)
+		Sfx.play_at("zattack", global_position + Vector3(0, 1.2, 0), 0.0, 0.8)
+	return true
 
 ## Not noticed anyone yet: stand and sway, or shuffle toward a noise.
 func _unaware(delta: float) -> void:
@@ -432,6 +684,14 @@ func damage(amount: float, source: String, headshot: bool, direction: Vector3) -
 		return
 	if headshot:
 		amount *= 2.5
+	if kind == "brute" and source in ["bullet", "arc"] and not headshot:
+		var facing := Vector3(sin(rotation.y), 0, cos(rotation.y))
+		if _dazed:
+			amount *= 1.6          # reeling from a wall
+		elif direction.dot(facing) < -0.35:
+			amount *= 0.6          # the plates on its front turn bullets
+			if randf() < 0.3:
+				Sfx.play_at("clank", global_position + Vector3(0, 1.3, 0), -4.0, randf_range(1.0, 1.4))
 	if game.instakill > 0 and source != "nuke":
 		amount = health + 1
 	health -= amount
@@ -450,7 +710,7 @@ func _die(source: String, headshot: bool, direction: Vector3) -> void:
 	collision_mask = 0
 	for a in _areas:
 		a.collision_layer = 0
-	if source != "nuke":
+	if source != "nuke" and source != "tung":
 		var points := 60
 		if headshot:
 			points = 100

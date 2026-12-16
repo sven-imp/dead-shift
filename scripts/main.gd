@@ -212,6 +212,10 @@ func start_round() -> void:
 	_drops = 0
 	repair_budget = 80
 	Sfx.play("round_start")
+	match round_num:
+		3: Lore.unlock(self, "windows")
+		5: Lore.unlock(self, "broadcast")
+		10: Lore.unlock(self, "dawn")
 	hud.banner("ROUND %d" % round_num, Color(0.85, 0.15, 0.08), 3.5)
 
 func _process(delta: float) -> void:
@@ -250,6 +254,10 @@ func spawn(kind: String, window: Barrier = null) -> Zombie:
 	z.setup(self, kind, round_num, window)
 	z.position = _free_spawn(window)
 	world.add_child(z)
+	if kind == "brute":
+		Lore.unlock(self, "brute")
+	elif z.tung:
+		Lore.unlock(self, "tung")
 	return z
 
 ## A spot at the window that no other zombie is standing in: tries a few, then backs further out.
@@ -270,6 +278,7 @@ func _free_spawn(window: Barrier) -> Vector3:
 ## Gunfire and blasts: zombies that have not noticed you yet turn toward the sound.
 var noise_pos := Vector3.ZERO
 var noise_at := -100.0
+var taunt_at := -100.0
 var plea_at := -100.0      # when an infected last begged out loud
 func noise(pos: Vector3) -> void:
 	noise_pos = pos
@@ -277,6 +286,8 @@ func noise(pos: Vector3) -> void:
 
 func zombie_died(z: Zombie, source: String, headshot: bool) -> void:
 	kills += 1
+	if z.kind == "infected" and source != "tung":
+		Lore.unlock(self, "infected")
 	if headshot:
 		headshots += 1
 	if source == "nuke":
